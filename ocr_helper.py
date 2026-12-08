@@ -177,13 +177,30 @@ def _extract_with_gemini(image_bytes: bytes, mime_type: str, api_key: str) -> OC
     )
 
 
+def _resolve_gemini_api_key(explicit_key: str | None = None) -> str:
+    """Mengambil API key Gemini secara berurutan dari argumen, st.secrets, atau variabel lingkungan."""
+    if explicit_key and explicit_key.strip():
+        return explicit_key.strip()
+
+    try:
+        import streamlit as st
+
+        secret_val = st.secrets.get("GEMINI_API_KEY", "")
+        if isinstance(secret_val, str) and secret_val.strip():
+            return secret_val.strip()
+    except Exception:
+        pass
+
+    return os.environ.get("GEMINI_API_KEY", "").strip()
+
+
 def extract_math_from_image(
     image_bytes: bytes,
     mime_type: str = "image/png",
     gemini_api_key: str | None = None,
 ) -> OCRResult:
     """Mengekstrak ekspresi matematika dari foto soal (Gemini Vision jika tersedia, atau RapidOCR offline)."""
-    key = (gemini_api_key or os.environ.get("GEMINI_API_KEY", "")).strip()
+    key = _resolve_gemini_api_key(gemini_api_key)
     if key:
         return _extract_with_gemini(image_bytes, mime_type=mime_type, api_key=key)
     return _extract_with_rapidocr(image_bytes)

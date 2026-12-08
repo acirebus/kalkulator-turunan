@@ -223,7 +223,6 @@ def _init_session_state() -> None:
         "pw_left": "x^2",
         "pw_right": "2x - 1",
         "pw_a": "1",
-        "gemini_api_key": "",
         "ocr_ready": False,
         "ocr_raw": "",
         "ocr_engine": "",
@@ -266,13 +265,6 @@ def _render_sidebar() -> None:
             2. Turunan satu sisi sama: $f'_-(a) = f'_+(a)$
             """
         )
-        st.divider()
-        st.text_input(
-            "Kunci API Gemini (opsional untuk Foto Soal)",
-            key="gemini_api_key",
-            type="password",
-            help="Kosongkan untuk memakai OCR offline (RapidOCR). Isi kunci API Gemini bila foto berisi pecahan bertumpuk atau tulisan tangan.",
-        )
 
 
 def _render_photo_scanner() -> None:
@@ -305,7 +297,6 @@ def _render_photo_scanner() -> None:
                         ocr_res = extract_math_from_image(
                             uploaded.getvalue(),
                             mime_type=uploaded.type or "image/png",
-                            gemini_api_key=st.session_state.get("gemini_api_key", ""),
                         )
                         st.session_state["ocr_ready"] = True
                         st.session_state["ocr_raw"] = ocr_res.raw_text

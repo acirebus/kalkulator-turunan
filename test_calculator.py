@@ -12,7 +12,12 @@ from calculator import (
     analyze_piecewise,
     solve_first_derivative,
 )
-from ocr_helper import _parse_offline_lines, extract_math_from_image, normalize_ocr_math
+from ocr_helper import (
+    _parse_offline_lines,
+    _resolve_gemini_api_key,
+    extract_math_from_image,
+    normalize_ocr_math,
+)
 
 
 class TestMandatoryCases:
@@ -213,3 +218,14 @@ class TestPhotoOCR:
         assert captured["model"] == "gemini-3.5-flash-lite"
         assert res.fx_expr == "4x^2 + 3x - 2"
         assert res.engine_label == "Gemini Vision API"
+
+    def test_resolve_gemini_api_key_from_secrets_and_env(self, monkeypatch):
+        import streamlit as st
+
+        monkeypatch.setenv("GEMINI_API_KEY", "env-key")
+        monkeypatch.setattr(st, "secrets", {"GEMINI_API_KEY": "secret-key"})
+        assert _resolve_gemini_api_key() == "secret-key"
+        assert _resolve_gemini_api_key("explicit-key") == "explicit-key"
+
+        monkeypatch.setattr(st, "secrets", {})
+        assert _resolve_gemini_api_key() == "env-key"

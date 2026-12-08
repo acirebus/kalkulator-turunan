@@ -23,7 +23,8 @@ Aplikasi Streamlit dan SymPy untuk menghitung turunan pertama fungsi aljabar, me
    - Menghitung $f(a)$, limit kiri dan kanan, status kontinuitas, serta turunan kiri dan kanan di $x = a$.
 
 3. **Foto Soal (Unggah / Kamera)**:
-   - Mendukung mode offline bawaan (RapidOCR) dan mode Gemini Vision API (opsional via kunci API di sidebar atau variabel lingkungan `GEMINI_API_KEY`).
+   - Membaca otomatis `GEMINI_API_KEY` dari `st.secrets` (`.streamlit/secrets.toml` saat lokal atau *Settings -> Secrets* saat deploy) maupun variabel lingkungan `GEMINI_API_KEY`, dengan fallback ke RapidOCR (offline) bila key belum diatur.
+   - Lihat [.streamlit/secrets.toml.example](.streamlit/secrets.toml.example) untuk contoh konfigurasi key developer.
 
 ## Cara Menjalankan
 

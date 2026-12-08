@@ -1,6 +1,6 @@
-# Kalkulator Turunan dan Diferensiabilitas Fungsi
+# Turunin
 
-Aplikasi Streamlit dan SymPy untuk menghitung turunan pertama fungsi aljabar, memeriksa diferensiabilitas fungsi potongan (*piecewise*), serta membaca soal matematika dari foto.
+Kalkulator Turunan dan Diferensiabilitas Fungsi berbasis Streamlit dan SymPy (termasuk pembacaan soal dari foto).
 
 ## Berkas Proyek
 

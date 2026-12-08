@@ -180,7 +180,12 @@ class TestPhotoOCR:
         assert right_e == "2x - 1"
         assert a_v == "1"
 
-    def test_extract_math_from_synthetic_image_offline(self):
+    def test_extract_math_from_synthetic_image_offline(self, monkeypatch):
+        import streamlit as st
+
+        monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+        monkeypatch.setattr(st, "secrets", {})
+
         img = Image.new("RGB", (480, 120), color="white")
         draw = ImageDraw.Draw(img)
         font = ImageFont.load_default(size=36)

@@ -13,13 +13,13 @@ Kalkulator Turunan dan Diferensiabilitas Fungsi berbasis Streamlit dan SymPy (te
 ## Ruang Lingkup
 
 1. **Menu A (Turunan Pertama)**:
-   - Polinomial tunggal, contoh: `4x^2 + 3x - 2` (aturan pangkat).
-   - Hasil kali dua polinomial, contoh: `(2x + 1)(x - 3)` (aturan hasil kali).
-   - Hasil bagi dua polinomial, contoh: `(x + 1)/(x - 2)` (aturan hasil bagi, termasuk pembuat nol penyebut).
-   - Derajat polinomial dibatasi maksimal 2.
+   - Polinomial tunggal dan bentuk akar, contoh: `4x^2 + 3x - 2`, `sqrt(2x + 1)`, `√x` (aturan pangkat/rantai).
+   - Hasil kali dua komponen, contoh: `(2x + 1)(x - 3)`, `x*sqrt(x + 1)` (aturan hasil kali).
+   - Hasil bagi dua komponen, contoh: `(x + 1)/(x - 2)`, `(x + 1)/sqrt(x - 2)` (aturan hasil bagi, termasuk domain & pembuat nol penyebut).
+   - Polinomial penyusun dibatasi maksimal derajat 2.
 
 2. **Menu B (Diferensiabilitas Fungsi Potongan)**:
-   - Cabang kiri ($x < a$) dan cabang kanan ($x \ge a$) berupa polinomial linear atau kuadrat.
+   - Cabang kiri ($x < a$) dan cabang kanan ($x \ge a$) berupa polinomial atau bentuk akar, serta titik sambung $a$ yang mendukung nilai akar (misal `sqrt(2)`).
    - Menghitung $f(a)$, limit kiri dan kanan, status kontinuitas, serta turunan kiri dan kanan di $x = a$.
 
 3. **Foto Soal (Unggah / Kamera)**:

@@ -2,4 +2,7 @@ streamlit>=1.35.0
 sympy>=1.12
 numpy>=1.26.0
 plotly>=5.20.0
+pillow>=10.0.0
+rapidocr-onnxruntime>=1.2.0
+google-genai>=1.0.0
 pytest>=8.0.0

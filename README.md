@@ -1,11 +1,12 @@
 # Kalkulator Turunan dan Diferensiabilitas Fungsi
 
-Aplikasi Streamlit dan SymPy untuk menghitung turunan pertama fungsi aljabar serta memeriksa diferensiabilitas fungsi potongan (*piecewise*).
+Aplikasi Streamlit dan SymPy untuk menghitung turunan pertama fungsi aljabar, memeriksa diferensiabilitas fungsi potongan (*piecewise*), serta membaca soal matematika dari foto.
 
 ## Berkas Proyek
 
-- `app.py` — antarmuka Streamlit untuk Menu A, Menu B, dan grafik Plotly.
+- `app.py` — antarmuka Streamlit untuk Foto Soal, Menu A, Menu B, dan grafik Plotly.
 - `calculator.py` — parsing aman via `sympy.parsing.sympy_parser`, perhitungan turunan, dan pemeriksaan diferensiabilitas.
+- `ocr_helper.py` — ekstraksi ekspresi dari foto soal menggunakan RapidOCR (offline) atau opsional Gemini Vision API.
 - `test_calculator.py` — pengujian unit dengan `pytest`.
 - `requirements.txt` — daftar paket Python yang diperlukan.
 
@@ -20,6 +21,9 @@ Aplikasi Streamlit dan SymPy untuk menghitung turunan pertama fungsi aljabar ser
 2. **Menu B (Diferensiabilitas Fungsi Potongan)**:
    - Cabang kiri ($x < a$) dan cabang kanan ($x \ge a$) berupa polinomial linear atau kuadrat.
    - Menghitung $f(a)$, limit kiri dan kanan, status kontinuitas, serta turunan kiri dan kanan di $x = a$.
+
+3. **Foto Soal (Unggah / Kamera)**:
+   - Mendukung mode offline bawaan (RapidOCR) dan mode Gemini Vision API (opsional via kunci API di sidebar atau variabel lingkungan `GEMINI_API_KEY`).
 
 ## Cara Menjalankan
 

@@ -1,7 +1,10 @@
 """Pengujian unit untuk calculator.py mencakup seluruh kasus wajib dan kasus batas."""
 
+import io
+
 import pytest
 import sympy as sp
+from PIL import Image, ImageDraw, ImageFont
 
 from calculator import (
     ValidationError,
@@ -9,6 +12,7 @@ from calculator import (
     analyze_piecewise,
     solve_first_derivative,
 )
+from ocr_helper import _parse_offline_lines, extract_math_from_image, normalize_ocr_math
 
 
 class TestMandatoryCases:
@@ -152,3 +156,60 @@ class TestAdditionalCasesAndValidation:
     def test_invalid_piecewise_inputs_rejected(self, left, right, a):
         with pytest.raises(ValidationError):
             analyze_piecewise(left, right, a)
+
+
+class TestPhotoOCR:
+    """Pengujian helper OCR untuk fitur Foto Soal."""
+
+    def test_normalize_ocr_math(self):
+        assert normalize_ocr_math("f(x) = 4 x ^ 2 + 3 x − 2") == "4x^2 + 3x - 2"
+        assert normalize_ocr_math("y = (2x + 1)(x − 3)") == "(2x + 1)(x - 3)"
+
+    def test_parse_offline_piecewise_lines(self):
+        menu, fx, left_e, right_e, a_v = _parse_offline_lines(
+            ["x^2, x < 1", "2x - 1, x >= 1"]
+        )
+        assert menu == "B"
+        assert fx == ""
+        assert left_e == "x^2"
+        assert right_e == "2x - 1"
+        assert a_v == "1"
+
+    def test_extract_math_from_synthetic_image_offline(self):
+        img = Image.new("RGB", (480, 120), color="white")
+        draw = ImageDraw.Draw(img)
+        font = ImageFont.load_default(size=36)
+        draw.text((24, 36), "4x^2 + 3x - 2", fill="black", font=font)
+        buf = io.BytesIO()
+        img.save(buf, format="PNG")
+
+        res = extract_math_from_image(buf.getvalue(), mime_type="image/png")
+        assert res.detected_menu == "A"
+        assert res.engine_label == "RapidOCR (Offline)"
+        assert "4x" in res.fx_expr
+
+    def test_gemini_uses_3_5_flash_lite_model(self, monkeypatch):
+        from types import SimpleNamespace
+        import google.genai as genai
+
+        captured = {}
+
+        class DummyModels:
+            def generate_content(self, model, contents):
+                captured["model"] = model
+                return SimpleNamespace(
+                    text='{"menu": "A", "fx": "4x^2 + 3x - 2", "left": "", "right": "", "a": "", "raw_text": "4x^2 + 3x - 2"}'
+                )
+
+        class DummyClient:
+            def __init__(self, api_key):
+                captured["api_key"] = api_key
+                self.models = DummyModels()
+
+        monkeypatch.setattr(genai, "Client", DummyClient)
+        res = extract_math_from_image(
+            b"fake-bytes", mime_type="image/png", gemini_api_key="dummy-key"
+        )
+        assert captured["model"] == "gemini-3.5-flash-lite"
+        assert res.fx_expr == "4x^2 + 3x - 2"
+        assert res.engine_label == "Gemini Vision API"

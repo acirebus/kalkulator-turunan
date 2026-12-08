@@ -15,6 +15,7 @@ from calculator import (
     analyze_piecewise,
     solve_first_derivative,
 )
+from ocr_helper import OCRError, extract_math_from_image
 
 st.set_page_config(
     page_title="Kalkulator Turunan & Diferensiabilitas",
@@ -222,6 +223,15 @@ def _init_session_state() -> None:
         "pw_left": "x^2",
         "pw_right": "2x - 1",
         "pw_a": "1",
+        "gemini_api_key": "",
+        "ocr_ready": False,
+        "ocr_raw": "",
+        "ocr_engine": "",
+        "ocr_target_menu": "Menu A",
+        "ocr_fx": "",
+        "ocr_left": "",
+        "ocr_right": "",
+        "ocr_a": "1",
     }
     for key, val in defaults.items():
         if key not in st.session_state:
@@ -256,6 +266,89 @@ def _render_sidebar() -> None:
             2. Turunan satu sisi sama: $f'_-(a) = f'_+(a)$
             """
         )
+        st.divider()
+        st.text_input(
+            "Kunci API Gemini (opsional untuk Foto Soal)",
+            key="gemini_api_key",
+            type="password",
+            help="Kosongkan untuk memakai OCR offline (RapidOCR). Isi kunci API Gemini bila foto berisi pecahan bertumpuk atau tulisan tangan.",
+        )
+
+
+def _render_photo_scanner() -> None:
+    """Menampilkan panel unggah/kamera foto soal dan memindahkan hasilnya ke kalkulator."""
+    with st.expander("Foto Soal (Unggah Gambar atau Kamera)", expanded=False):
+        source_mode = st.radio(
+            "Sumber gambar",
+            ["Unggah gambar", "Kamera"],
+            horizontal=True,
+            key="ocr_source_mode",
+        )
+
+        uploaded = None
+        if source_mode == "Unggah gambar":
+            uploaded = st.file_uploader(
+                "Pilih foto soal (PNG, JPG, WEBP)",
+                type=["png", "jpg", "jpeg", "webp"],
+                key="ocr_file_uploader",
+            )
+        else:
+            uploaded = st.camera_input("Ambil foto soal", key="ocr_camera_input")
+
+        if uploaded is not None:
+            col_img, col_act = st.columns([1, 2])
+            with col_img:
+                st.image(uploaded, caption="Pratinjau foto", width=280)
+            with col_act:
+                if st.button("Baca Soal dari Foto", type="primary", key="btn_read_ocr"):
+                    try:
+                        ocr_res = extract_math_from_image(
+                            uploaded.getvalue(),
+                            mime_type=uploaded.type or "image/png",
+                            gemini_api_key=st.session_state.get("gemini_api_key", ""),
+                        )
+                        st.session_state["ocr_ready"] = True
+                        st.session_state["ocr_raw"] = ocr_res.raw_text
+                        st.session_state["ocr_engine"] = ocr_res.engine_label
+                        st.session_state["ocr_target_menu"] = (
+                            "Menu B" if ocr_res.detected_menu == "B" else "Menu A"
+                        )
+                        st.session_state["ocr_fx"] = ocr_res.fx_expr
+                        st.session_state["ocr_left"] = ocr_res.left_expr
+                        st.session_state["ocr_right"] = ocr_res.right_expr
+                        st.session_state["ocr_a"] = ocr_res.a_val or "1"
+                    except OCRError as exc:
+                        st.error(str(exc))
+
+        if st.session_state.get("ocr_ready"):
+            st.caption(
+                f"Mesin pembaca: {st.session_state['ocr_engine']}. "
+                "Periksa dan perbaiki ekspresi di bawah ini jika perlu sebelum diterapkan."
+            )
+            if st.session_state["ocr_raw"]:
+                st.code(st.session_state["ocr_raw"], language="text")
+
+            target = st.radio(
+                "Terapkan ke",
+                ["Menu A", "Menu B"],
+                horizontal=True,
+                key="ocr_target_menu",
+            )
+            if target == "Menu A":
+                edited_fx = st.text_input("Ekspresi f(x) terbaca", key="ocr_fx")
+                if st.button("Terapkan ke Menu A", key="btn_apply_ocr_a"):
+                    st.session_state["menu_a_expr"] = edited_fx
+                    st.rerun()
+            else:
+                c1, c2, c3 = st.columns([2, 2, 1])
+                edited_left = c1.text_input("Cabang kiri terbaca (x < a)", key="ocr_left")
+                edited_right = c2.text_input("Cabang kanan terbaca (x ≥ a)", key="ocr_right")
+                edited_a = c3.text_input("Titik a terbaca", key="ocr_a")
+                if st.button("Terapkan ke Menu B", key="btn_apply_ocr_b"):
+                    st.session_state["pw_left"] = edited_left
+                    st.session_state["pw_right"] = edited_right
+                    st.session_state["pw_a"] = edited_a
+                    st.rerun()
 
 
 def _render_menu_a() -> None:
@@ -398,6 +491,7 @@ def main() -> None:
     _render_sidebar()
 
     st.title("Kalkulator Turunan dan Diferensiabilitas Fungsi")
+    _render_photo_scanner()
 
     tab_a, tab_b = st.tabs(
         [

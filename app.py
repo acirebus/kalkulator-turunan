@@ -18,7 +18,7 @@ from calculator import (
 from ocr_helper import OCRError, extract_math_from_image
 
 st.set_page_config(
-    page_title="Turunin",
+    page_title="Turunin!",
     layout="wide",
     initial_sidebar_state="expanded",
 )
@@ -481,7 +481,7 @@ def main() -> None:
     _init_session_state()
     _render_sidebar()
 
-    st.title("Turunin")
+    st.title("Turunin!")
     st.caption("Kalkulator Turunan dan Diferensiabilitas Fungsi")
     _render_photo_scanner()
 

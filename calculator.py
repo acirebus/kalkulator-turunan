@@ -1,4 +1,4 @@
-"""Pure symbolic logic module for Derivative & Piecewise Differentiability Calculator."""
+"""Modul logika simbolik murni untuk kalkulator turunan dan diferensiabilitas."""
 
 from __future__ import annotations
 
@@ -59,12 +59,12 @@ _PREFIX_RE = re.compile(
 
 
 class ValidationError(ValueError):
-    """Raised when user input violates syntactic or mathematical constraints."""
+    """Error yang dilempar saat input melanggar aturan sintaks atau domain matematika."""
 
 
 @dataclass
 class DerivativeResult:
-    """Structured output for Menu A (First Derivative Calculator)."""
+    """Hasil perhitungan terstruktur untuk Menu A (Turunan Pertama)."""
 
     raw_input: str
     rule_type: Literal["polynomial", "product", "quotient"]
@@ -86,7 +86,7 @@ class DerivativeResult:
 
 @dataclass
 class PiecewiseResult:
-    """Structured output for Menu B (Piecewise Differentiability Checker)."""
+    """Hasil analisis terstruktur untuk Menu B (Diferensiabilitas Fungsi Potongan)."""
 
     left_raw: str
     right_raw: str
@@ -127,13 +127,12 @@ def _preprocess_text(raw: str, strip_fn_prefix: bool = True) -> str:
 
 
 def _validate_tokens(text: str, allow_x: bool = True) -> str:
-    """Validate tokens strictly before calling SymPy's parse_expr."""
+    """Memvalidasi token input secara ketat sebelum diparsing oleh SymPy."""
     allowed_ops = {"+", "-", "*", "/", "^", "**", "(", ")"}
     tokens: list[tuple[int, str]] = []
 
     try:
-        gen = tokenize.generate_tokens(io.StringIO(text).readline)
-        for tok in gen:
+        for tok in tokenize.generate_tokens(io.StringIO(text).readline):
             if tok.type in (
                 tokenize.ENCODING,
                 tokenize.NL,
@@ -146,17 +145,16 @@ def _validate_tokens(text: str, allow_x: bool = True) -> str:
             if tok.type == tokenize.NUMBER:
                 tokens.append((tokenize.NUMBER, tok.string))
             elif tok.type == tokenize.NAME:
-                if tok.string.lower() == "x":
-                    if not allow_x:
-                        raise ValidationError(
-                            "Nilai titik sambung a harus berupa konstanta real, bukan ekspresi dengan variabel x."
-                        )
-                    tokens.append((tokenize.NAME, "x"))
-                else:
+                if tok.string.lower() != "x":
                     raise ValidationError(
                         f"Simbol atau fungsi '{tok.string}' tidak didukung. "
                         "Gunakan hanya ekspresi aljabar polinomial dengan variabel x."
                     )
+                if not allow_x:
+                    raise ValidationError(
+                        "Nilai titik sambung a harus berupa konstanta real, bukan ekspresi dengan variabel x."
+                    )
+                tokens.append((tokenize.NAME, "x"))
             elif tok.type == tokenize.OP:
                 if tok.string not in allowed_ops:
                     raise ValidationError(
@@ -196,8 +194,8 @@ def _validate_tokens(text: str, allow_x: bool = True) -> str:
     return "".join(normalized_parts)
 
 
-def _safe_parse_expr(raw_text: str, allow_x: bool = True) -> tuple[sp.Expr, str]:
-    """Safely parse algebraic text via sympy_parser.parse_expr without evaluate=True."""
+def _safe_parse_expr(raw_text: str, allow_x: bool = True) -> sp.Expr:
+    """Memparsing teks aljabar secara aman melalui parse_expr tanpa evaluasi langsung."""
     validated_text = _validate_tokens(raw_text, allow_x=allow_x)
     try:
         expr = parse_expr(
@@ -216,7 +214,6 @@ def _safe_parse_expr(raw_text: str, allow_x: bool = True) -> tuple[sp.Expr, str]
 
     if not isinstance(expr, sp.Basic):
         raise ValidationError("Ekspresi matematika tidak valid.")
-
     if expr.has(sp.zoo, sp.oo, -sp.oo, sp.nan):
         raise ValidationError("Pembagian dengan nol tidak diperbolehkan.")
 
@@ -232,49 +229,50 @@ def _safe_parse_expr(raw_text: str, allow_x: bool = True) -> tuple[sp.Expr, str]
             "Fungsi non-polinomial (seperti sin, cos, log, exp, sqrt) tidak didukung."
         )
 
-    # Convert floating point literals to exact Rationals while preserving structure
+    # Ubah bilangan desimal menjadi pecahan eksak agar perhitungan simbolik tetap akurat
     float_atoms = list(expr.atoms(sp.Float))
     if float_atoms:
         expr = expr.xreplace({f: sp.Rational(str(f)) for f in float_atoms})
 
     _validate_algebraic_powers(expr, has_slash="/" in validated_text)
-    return expr, validated_text
+    return expr
 
 
 def _validate_algebraic_powers(expr: sp.Expr, has_slash: bool) -> None:
-    """Reject variable exponents, fractional exponents, or explicit negative exponents."""
+    """Menolak pangkat variabel, pangkat pecahan, atau pangkat negatif eksplisit."""
     for node in sp.preorder_traversal(expr):
-        if isinstance(node, sp.Pow):
-            base, exp = node.args
-            if exp.has(X):
-                raise ValidationError(
-                    "Pangkat dengan variabel x (fungsi eksponensial) tidak didukung."
-                )
-            try:
-                exp_val = sp.simplify(exp)
-            except Exception as exc:
-                raise ValidationError("Eksponen tidak valid.") from exc
+        if not isinstance(node, sp.Pow):
+            continue
+        base, exp = node.args
+        if exp.has(X):
+            raise ValidationError(
+                "Pangkat dengan variabel x (fungsi eksponensial) tidak didukung."
+            )
+        try:
+            exp_val = sp.simplify(exp)
+        except Exception as exc:
+            raise ValidationError("Eksponen tidak valid.") from exc
 
-            if not exp_val.is_Integer:
-                raise ValidationError(
-                    "Pangkat harus berupa bilangan bulat non-negatif (0, 1, atau 2)."
-                )
-            exp_int = int(exp_val)
-            # parse_expr(..., evaluate=False) represents A / B as Mul(A, Pow(B, -1))
-            if exp_int < 0:
-                if exp_int == -1 and has_slash:
-                    continue
-                raise ValidationError(
-                    "Pangkat negatif tidak didukung pada polinomial. Gunakan bentuk hasil bagi u(x)/v(x) jika ingin pembagian polinomial."
-                )
-            if base.has(X) and exp_int > 2:
-                raise ValidationError(
-                    f"Pangkat x^{exp_int} melebihi batas maksimal derajat 2."
-                )
+        if not exp_val.is_Integer:
+            raise ValidationError(
+                "Pangkat harus berupa bilangan bulat non-negatif (0, 1, atau 2)."
+            )
+        exp_int = int(exp_val)
+        # parse_expr(..., evaluate=False) mewakili A / B sebagai Mul(A, Pow(B, -1))
+        if exp_int < 0:
+            if exp_int == -1 and has_slash:
+                continue
+            raise ValidationError(
+                "Pangkat negatif tidak didukung pada polinomial. Gunakan bentuk hasil bagi u(x)/v(x) jika ingin pembagian polinomial."
+            )
+        if base.has(X) and exp_int > 2:
+            raise ValidationError(
+                f"Pangkat x^{exp_int} melebihi batas maksimal derajat 2."
+            )
 
 
 def _check_polynomial(expr: sp.Expr, max_degree: int = 2) -> tuple[bool, int]:
-    """Return (is_polynomial_within_max_degree, degree)."""
+    """Mengembalikan (apakah_polinomial_valid, derajat)."""
     try:
         expanded = sp.expand(expr)
     except ZeroDivisionError as exc:
@@ -282,7 +280,6 @@ def _check_polynomial(expr: sp.Expr, max_degree: int = 2) -> tuple[bool, int]:
 
     if expanded.has(sp.zoo, sp.oo, -sp.oo, sp.nan):
         raise ValidationError("Pembagian dengan nol tidak diperbolehkan.")
-
     if not expanded.has(X):
         return True, 0
 
@@ -293,6 +290,24 @@ def _check_polynomial(expr: sp.Expr, max_degree: int = 2) -> tuple[bool, int]:
 
     deg = int(poly.total_degree())
     return deg <= max_degree, deg
+
+
+def _require_polynomial(
+    expr: sp.Expr,
+    non_poly_msg: str,
+    over_degree_msg: str | None = None,
+    max_degree: int = 2,
+) -> tuple[sp.Expr, int]:
+    """Memastikan ekspresi adalah polinomial berderajat maksimal max_degree."""
+    is_poly, deg = _check_polynomial(expr, max_degree=max_degree)
+    if not is_poly:
+        if deg > max_degree:
+            raise ValidationError(
+                over_degree_msg
+                or f"Polinomial berderajat {deg}, melebihi batas maksimal derajat {max_degree}."
+            )
+        raise ValidationError(non_poly_msg)
+    return sp.expand(expr), deg
 
 
 def _wrap_paren_latex(expr: sp.Expr) -> str:
@@ -306,7 +321,7 @@ def _wrap_paren_latex(expr: sp.Expr) -> str:
 def _format_power_rule_steps(
     expr: sp.Expr, label: str = "f"
 ) -> tuple[sp.Expr, list[tuple[str, str]]]:
-    """Generate step-by-step LaTeX derivation for a polynomial of degree <= 2."""
+    """Menyusun langkah-langkah aturan pangkat dalam notasi LaTeX untuk polinomial derajat <= 2."""
     expanded = sp.expand(expr)
     deriv = sp.diff(expanded, X)
 
@@ -332,8 +347,9 @@ def _format_power_rule_steps(
     if a != 0:
         abs_a = sp.Abs(a)
         term_tex = r"x^2" if abs_a == 1 else rf"{sp.latex(abs_a)}x^2"
-        d_tex = rf"\frac{{d}}{{dx}}\left[{term_tex}\right]"
-        term_deriv_parts.append(_signed_term(a, d_tex, is_first=True))
+        term_deriv_parts.append(
+            _signed_term(a, rf"\frac{{d}}{{dx}}\left[{term_tex}\right]", is_first=True)
+        )
         applied = r"2x^{2-1}" if abs_a == 1 else rf"{sp.latex(abs_a)} \cdot 2x^{{2-1}}"
         power_applied_parts.append(_signed_term(a, applied, is_first=True))
 
@@ -341,21 +357,19 @@ def _format_power_rule_steps(
         is_first = len(term_deriv_parts) == 0
         abs_b = sp.Abs(b)
         term_tex = "x" if abs_b == 1 else rf"{sp.latex(abs_b)}x"
-        d_tex = rf"\frac{{d}}{{dx}}\left[{term_tex}\right]"
-        term_deriv_parts.append(_signed_term(b, d_tex, is_first=is_first))
+        term_deriv_parts.append(
+            _signed_term(b, rf"\frac{{d}}{{dx}}\left[{term_tex}\right]", is_first=is_first)
+        )
         applied = r"1 \cdot x^{1-1}" if abs_b == 1 else rf"{sp.latex(abs_b)} \cdot 1x^{{1-1}}"
         power_applied_parts.append(_signed_term(b, applied, is_first=is_first))
 
-    if c != 0 or len(term_deriv_parts) == 0:
-        is_first = len(term_deriv_parts) == 0
-        abs_c = sp.Abs(c)
-        d_tex = rf"\frac{{d}}{{dx}}\left[{sp.latex(abs_c)}\right]"
+    if c != 0 or not term_deriv_parts:
+        is_first = not term_deriv_parts
+        sign_ref = c if c != 0 else sp.Integer(1)
         term_deriv_parts.append(
-            _signed_term(c if c != 0 else sp.Integer(1), d_tex, is_first=is_first)
+            _signed_term(sign_ref, rf"\frac{{d}}{{dx}}\left[{sp.latex(sp.Abs(c))}\right]", is_first=is_first)
         )
-        power_applied_parts.append(
-            _signed_term(c if c != 0 else sp.Integer(1), "0", is_first=is_first)
-        )
+        power_applied_parts.append(_signed_term(sign_ref, "0", is_first=is_first))
 
     steps.append(
         ("Diferensiasi per suku", rf"{label}'(x) = {' '.join(term_deriv_parts)}")
@@ -368,7 +382,7 @@ def _format_power_rule_steps(
 
 
 def _collect_mul_factors(expr: sp.Expr) -> tuple[list[sp.Expr], list[sp.Expr]]:
-    """Split an unevaluated Mul/Pow expression into numerator and denominator factors."""
+    """Memisahkan faktor Mul/Pow menjadi daftar faktor pembilang dan penyebut."""
     args = expr.args if isinstance(expr, sp.Mul) else (expr,)
     num_factors: list[sp.Expr] = []
     den_factors: list[sp.Expr] = []
@@ -387,262 +401,15 @@ def _collect_mul_factors(expr: sp.Expr) -> tuple[list[sp.Expr], list[sp.Expr]]:
     return num_factors, den_factors
 
 
-def solve_first_derivative(raw_expr: str) -> DerivativeResult:
-    """Parse, validate, classify, and differentiate Menu A expressions."""
-    preprocessed = _preprocess_text(raw_expr, strip_fn_prefix=True)
-    expr, _ = _safe_parse_expr(preprocessed, allow_x=True)
-
-    if isinstance(expr, (sp.Mul, sp.Pow)):
-        num_factors, den_factors = _collect_mul_factors(expr)
-
-        # Form 3: Quotient of two polynomials u(x) / v(x)
-        if den_factors:
-            if len(den_factors) > 1:
-                raise ValidationError(
-                    "Bentuk hasil bagi hanya mendukung satu penyebut polinomial, contoh: (x + 1)/(x - 2)."
-                )
-
-            v_raw = den_factors[0]
-            num_consts = [f for f in num_factors if not f.has(X)]
-            num_polys = [f for f in num_factors if f.has(X)]
-
-            if len(num_polys) > 1:
-                raise ValidationError(
-                    "Ekspresi mencampurkan hasil kali dan hasil bagi. Gunakan tepat satu pembilang polinomial dan satu penyebut polinomial, contoh: (x + 1)/(x - 2)."
-                )
-
-            const_num = sp.Integer(1)
-            for c in num_consts:
-                const_num *= c
-            u_raw = const_num * (num_polys[0] if num_polys else sp.Integer(1))
-
-            u_ok, u_deg = _check_polynomial(u_raw, max_degree=2)
-            v_ok, v_deg = _check_polynomial(v_raw, max_degree=2)
-
-            if not u_ok or not v_ok:
-                if u_deg > 2 or v_deg > 2:
-                    max_found = max(u_deg, v_deg)
-                    raise ValidationError(
-                        f"Polinomial pada pembilang atau penyebut berderajat {max_found}, melebihi batas maksimal derajat 2."
-                    )
-                raise ValidationError(
-                    "Pada bentuk hasil bagi, pembilang dan penyebut masing-masing harus berupa polinomial berderajat maksimal 2."
-                )
-
-            u_expr = sp.expand(u_raw)
-            v_expr = sp.expand(v_raw)
-
-            if sp.simplify(v_expr) == 0:
-                raise ValidationError("Penyebut tidak boleh bernilai nol.")
-
-            # Pure constant fraction like 1/2 -> treat as constant polynomial (Form 1)
-            if not u_expr.has(X) and not v_expr.has(X):
-                const_val = u_expr / v_expr
-                deriv, steps = _format_power_rule_steps(const_val)
-                return DerivativeResult(
-                    raw_input=raw_expr,
-                    rule_type="polynomial",
-                    rule_label="Aturan Pangkat (Polinomial Tunggal)",
-                    formula_latex=r"\frac{d}{dx}(x^n) = n x^{n-1}",
-                    fx_expr=const_val,
-                    fx_latex=sp.latex(const_val),
-                    derivative_expr=deriv,
-                    derivative_latex=sp.latex(deriv),
-                    steps_latex=steps,
-                )
-
-            u_prime = sp.diff(u_expr, X)
-            v_prime = sp.diff(v_expr, X)
-
-            expanded_num = sp.expand(u_prime * v_expr - u_expr * v_prime)
-            v_sq_tex = rf"{_wrap_paren_latex(v_expr)}^2"
-            deriv_unsimplified = expanded_num / (v_expr**2)
-            deriv_simplified = sp.cancel(deriv_unsimplified)
-
-            roots_set = sp.solveset(v_expr, X, sp.S.Reals)
-            undefined_points = sorted(list(roots_set), key=lambda r: float(r.evalf()))
-
-            if undefined_points:
-                neq_list = ", ".join(rf"x \neq {sp.latex(pt)}" for pt in undefined_points)
-                domain_note_latex = neq_list
-                roots_str = ", ".join(sp.latex(pt) for pt in undefined_points)
-                domain_explanation = (
-                    f"Penyebut v(x) = 0 saat x = {roots_str}. Oleh karena itu, fungsi f(x) "
-                    f"dan turunannya f'(x) tidak terdefinisi pada titik tersebut ({neq_list})."
-                )
-            else:
-                domain_note_latex = r"x \in \mathbb{R}"
-                if v_deg == 2:
-                    v_poly = sp.Poly(v_expr, X)
-                    disc = v_poly.nth(1) ** 2 - 4 * v_poly.nth(2) * v_poly.nth(0)
-                    domain_explanation = (
-                        f"Penyebut merupakan kuadrat dengan diskriminan D = {sp.latex(disc)} < 0, "
-                        "sehingga tidak memiliki akar real (v(x) ≠ 0 untuk semua x ∈ ℝ)."
-                    )
-                else:
-                    domain_explanation = (
-                        "Penyebut bernilai konstan tak nol sehingga terdefinisi untuk semua x ∈ ℝ."
-                    )
-
-            fx_latex = rf"\frac{{{sp.latex(u_expr)}}}{{{sp.latex(v_expr)}}}"
-            steps: list[tuple[str, str]] = [
-                (
-                    "Identifikasi pembilang u(x) dan penyebut v(x)",
-                    rf"u(x) = {sp.latex(u_expr)}, \quad v(x) = {sp.latex(v_expr)}",
-                ),
-                (
-                    "Hitung turunan u'(x) dan v'(x)",
-                    rf"u'(x) = {sp.latex(u_prime)}, \quad v'(x) = {sp.latex(v_prime)}",
-                ),
-                (
-                    "Substitusi ke rumus aturan hasil bagi",
-                    rf"f'(x) = \frac{{{_wrap_paren_latex(u_prime)}{_wrap_paren_latex(v_expr)} - {_wrap_paren_latex(u_expr)}{_wrap_paren_latex(v_prime)}}}{{{v_sq_tex}}}",
-                ),
-                (
-                    "Jabarkan pembilang",
-                    rf"f'(x) = \frac{{{sp.latex(expanded_num)}}}{{{v_sq_tex}}}",
-                ),
-            ]
-
-            _, den_c = sp.fraction(deriv_simplified)
-            if sp.expand(den_c - sp.expand(v_expr**2)) != 0:
-                if undefined_points:
-                    steps.append(
-                        (
-                            "Penyederhanaan akhir (dengan syarat domain tetap)",
-                            rf"f'(x) = {sp.latex(deriv_simplified)}, \quad \text{{untuk }} {domain_note_latex}",
-                        )
-                    )
-                else:
-                    steps.append(
-                        ("Penyederhanaan akhir", rf"f'(x) = {sp.latex(deriv_simplified)}")
-                    )
-                final_deriv_expr = deriv_simplified
-                final_deriv_latex = sp.latex(deriv_simplified)
-            else:
-                final_deriv_expr = deriv_unsimplified
-                final_deriv_latex = rf"\frac{{{sp.latex(expanded_num)}}}{{{v_sq_tex}}}"
-
-            if undefined_points:
-                steps.append(
-                    (
-                        "Titik tidak terdefinisi (pembuat nol penyebut v(x) = 0)",
-                        rf"{sp.latex(v_expr)} = 0 \implies {domain_note_latex}",
-                    )
-                )
-            else:
-                steps.append(
-                    (
-                        "Pemeriksaan pembuat nol penyebut",
-                        rf"{sp.latex(v_expr)} \neq 0 \quad \forall x \in \mathbb{{R}}",
-                    )
-                )
-
-            return DerivativeResult(
-                raw_input=raw_expr,
-                rule_type="quotient",
-                rule_label="Aturan Hasil Bagi",
-                formula_latex=r"\left(\frac{u}{v}\right)' = \frac{u'v - uv'}{v^2}, \quad v(x) \neq 0",
-                fx_expr=u_expr / v_expr,
-                fx_latex=fx_latex,
-                derivative_expr=final_deriv_expr,
-                derivative_latex=final_deriv_latex,
-                steps_latex=steps,
-                undefined_points=undefined_points,
-                domain_note_latex=domain_note_latex,
-                domain_explanation=domain_explanation,
-                u_expr=u_expr,
-                v_expr=v_expr,
-                u_prime=u_prime,
-                v_prime=v_prime,
-            )
-
-        # Form 2: Product of two polynomials u(x) * v(x)
-        if isinstance(expr, sp.Mul):
-            const_prod = sp.Integer(1)
-            poly_factors: list[sp.Expr] = []
-
-            for f_expr in num_factors:
-                is_poly, deg = _check_polynomial(f_expr, max_degree=2)
-                if not is_poly:
-                    if deg > 2:
-                        raise ValidationError(
-                            f"Salah satu faktor polinomial berderajat {deg}, melebihi batas maksimal derajat 2."
-                        )
-                    raise ValidationError(
-                        "Setiap faktor pada bentuk hasil kali harus berupa polinomial berderajat maksimal 2."
-                    )
-                if deg == 0:
-                    const_prod *= f_expr
-                else:
-                    poly_factors.append(sp.expand(f_expr))
-
-            if len(poly_factors) > 2:
-                raise ValidationError(
-                    "Ekspresi memiliki lebih dari dua faktor polinomial bervariabel x. "
-                    "Masukkan tepat hasil kali dua polinomial, contoh: (2x + 1)(x - 3)."
-                )
-
-            if len(poly_factors) == 2:
-                u_expr = sp.expand(const_prod * poly_factors[0])
-                v_expr = sp.expand(poly_factors[1])
-                u_prime = sp.diff(u_expr, X)
-                v_prime = sp.diff(v_expr, X)
-
-                substituted_tex = (
-                    rf"{_wrap_paren_latex(u_prime)}{_wrap_paren_latex(v_expr)}"
-                    rf" + {_wrap_paren_latex(u_expr)}{_wrap_paren_latex(v_prime)}"
-                )
-                part1_exp = sp.expand(u_prime * v_expr)
-                part2_exp = sp.expand(u_expr * v_prime)
-                deriv_final = sp.expand(part1_exp + part2_exp)
-
-                steps = [
-                    (
-                        "Identifikasi komponen u(x) dan v(x)",
-                        rf"u(x) = {sp.latex(u_expr)}, \quad v(x) = {sp.latex(v_expr)}",
-                    ),
-                    (
-                        "Hitung turunan u'(x) dan v'(x)",
-                        rf"u'(x) = {sp.latex(u_prime)}, \quad v'(x) = {sp.latex(v_prime)}",
-                    ),
-                    ("Substitusi ke rumus aturan hasil kali", rf"f'(x) = {substituted_tex}"),
-                    (
-                        "Jabarkan masing-masing suku hasil kali",
-                        rf"f'(x) = \left({sp.latex(part1_exp)}\right) + \left({sp.latex(part2_exp)}\right)",
-                    ),
-                    ("Penyederhanaan akhir", rf"f'(x) = {sp.latex(deriv_final)}"),
-                ]
-
-                return DerivativeResult(
-                    raw_input=raw_expr,
-                    rule_type="product",
-                    rule_label="Aturan Hasil Kali",
-                    formula_latex=r"(uv)' = u'v + uv'",
-                    fx_expr=sp.Mul(u_expr, v_expr, evaluate=False),
-                    fx_latex=rf"{_wrap_paren_latex(u_expr)}{_wrap_paren_latex(v_expr)}",
-                    derivative_expr=deriv_final,
-                    derivative_latex=sp.latex(deriv_final),
-                    steps_latex=steps,
-                    u_expr=u_expr,
-                    v_expr=v_expr,
-                    u_prime=u_prime,
-                    v_prime=v_prime,
-                )
-
-    # Form 1: Single polynomial (including monomials like 4x^2 or sums like 4x^2 + 3x - 2)
-    is_poly, deg = _check_polynomial(expr, max_degree=2)
-    if not is_poly:
-        if deg > 2:
-            raise ValidationError(
-                f"Polinomial berderajat {deg}, melebihi batas maksimal derajat 2."
-            )
-        raise ValidationError(
+def _solve_polynomial_form(raw_expr: str, expr: sp.Expr) -> DerivativeResult:
+    """Menyelesaikan bentuk 1: polinomial tunggal dengan aturan pangkat."""
+    poly_expr, _ = _require_polynomial(
+        expr,
+        non_poly_msg=(
             "Bentuk fungsi tidak dikenali. Gunakan salah satu dari 3 bentuk (derajat maks. 2): "
             "(1) Polinomial tunggal, (2) Hasil kali dua polinomial, atau (3) Hasil bagi dua polinomial."
-        )
-
-    poly_expr = sp.expand(expr)
+        ),
+    )
     deriv, steps = _format_power_rule_steps(poly_expr)
     return DerivativeResult(
         raw_input=raw_expr,
@@ -657,28 +424,259 @@ def solve_first_derivative(raw_expr: str) -> DerivativeResult:
     )
 
 
+def _solve_product_form(
+    raw_expr: str, num_factors: list[sp.Expr]
+) -> DerivativeResult | None:
+    """Menyelesaikan bentuk 2: hasil kali dua polinomial, atau None jika hanya satu polinomial."""
+    const_prod = sp.Integer(1)
+    poly_factors: list[sp.Expr] = []
+
+    for factor in num_factors:
+        expanded_f, deg = _require_polynomial(
+            factor,
+            non_poly_msg="Setiap faktor pada bentuk hasil kali harus berupa polinomial berderajat maksimal 2.",
+            over_degree_msg=None,
+        )
+        if deg == 0:
+            const_prod *= expanded_f
+        else:
+            poly_factors.append(expanded_f)
+
+    if len(poly_factors) > 2:
+        raise ValidationError(
+            "Ekspresi memiliki lebih dari dua faktor polinomial bervariabel x. "
+            "Masukkan tepat hasil kali dua polinomial, contoh: (2x + 1)(x - 3)."
+        )
+    if len(poly_factors) < 2:
+        return None
+
+    u_expr = sp.expand(const_prod * poly_factors[0])
+    v_expr = sp.expand(poly_factors[1])
+    u_prime = sp.diff(u_expr, X)
+    v_prime = sp.diff(v_expr, X)
+
+    substituted_tex = (
+        rf"{_wrap_paren_latex(u_prime)}{_wrap_paren_latex(v_expr)}"
+        rf" + {_wrap_paren_latex(u_expr)}{_wrap_paren_latex(v_prime)}"
+    )
+    part1_exp = sp.expand(u_prime * v_expr)
+    part2_exp = sp.expand(u_expr * v_prime)
+    deriv_final = sp.expand(part1_exp + part2_exp)
+
+    steps = [
+        (
+            "Identifikasi komponen u(x) dan v(x)",
+            rf"u(x) = {sp.latex(u_expr)}, \quad v(x) = {sp.latex(v_expr)}",
+        ),
+        (
+            "Hitung turunan u'(x) dan v'(x)",
+            rf"u'(x) = {sp.latex(u_prime)}, \quad v'(x) = {sp.latex(v_prime)}",
+        ),
+        ("Substitusi ke rumus aturan hasil kali", rf"f'(x) = {substituted_tex}"),
+        (
+            "Jabarkan masing-masing suku hasil kali",
+            rf"f'(x) = \left({sp.latex(part1_exp)}\right) + \left({sp.latex(part2_exp)}\right)",
+        ),
+        ("Penyederhanaan akhir", rf"f'(x) = {sp.latex(deriv_final)}"),
+    ]
+
+    return DerivativeResult(
+        raw_input=raw_expr,
+        rule_type="product",
+        rule_label="Aturan Hasil Kali",
+        formula_latex=r"(uv)' = u'v + uv'",
+        fx_expr=sp.Mul(u_expr, v_expr, evaluate=False),
+        fx_latex=rf"{_wrap_paren_latex(u_expr)}{_wrap_paren_latex(v_expr)}",
+        derivative_expr=deriv_final,
+        derivative_latex=sp.latex(deriv_final),
+        steps_latex=steps,
+        u_expr=u_expr,
+        v_expr=v_expr,
+        u_prime=u_prime,
+        v_prime=v_prime,
+    )
+
+
+def _describe_quotient_domain(
+    v_expr: sp.Expr, v_deg: int
+) -> tuple[list[sp.Expr], str, str]:
+    """Menentukan titik pembuat nol penyebut dan penjelasan domainnya."""
+    roots_set = sp.solveset(v_expr, X, sp.S.Reals)
+    undefined_points = sorted(list(roots_set), key=lambda r: float(r.evalf()))
+
+    if undefined_points:
+        neq_list = ", ".join(rf"x \neq {sp.latex(pt)}" for pt in undefined_points)
+        roots_str = ", ".join(sp.latex(pt) for pt in undefined_points)
+        explanation = (
+            f"Penyebut v(x) = 0 pada x = {roots_str}, sehingga f(x) "
+            f"dan f'(x) tidak terdefinisi di titik tersebut ({neq_list})."
+        )
+        return undefined_points, neq_list, explanation
+
+    if v_deg == 2:
+        v_poly = sp.Poly(v_expr, X)
+        disc = v_poly.nth(1) ** 2 - 4 * v_poly.nth(2) * v_poly.nth(0)
+        explanation = (
+            f"Penyebut merupakan kuadrat dengan diskriminan D = {sp.latex(disc)} < 0, "
+            "sehingga tidak memiliki akar real (v(x) ≠ 0 untuk semua x ∈ ℝ)."
+        )
+    else:
+        explanation = (
+            "Penyebut bernilai konstan tak nol sehingga terdefinisi untuk semua x ∈ ℝ."
+        )
+    return [], r"x \in \mathbb{R}", explanation
+
+
+def _solve_quotient_form(
+    raw_expr: str, num_factors: list[sp.Expr], den_factors: list[sp.Expr]
+) -> DerivativeResult:
+    """Menyelesaikan bentuk 3: hasil bagi dua polinomial dengan aturan hasil bagi."""
+    if len(den_factors) > 1:
+        raise ValidationError(
+            "Bentuk hasil bagi hanya mendukung satu penyebut polinomial, contoh: (x + 1)/(x - 2)."
+        )
+
+    num_consts = [f for f in num_factors if not f.has(X)]
+    num_polys = [f for f in num_factors if f.has(X)]
+    if len(num_polys) > 1:
+        raise ValidationError(
+            "Ekspresi mencampurkan hasil kali dan hasil bagi. Gunakan tepat satu pembilang polinomial dan satu penyebut polinomial, contoh: (x + 1)/(x - 2)."
+        )
+
+    const_num = sp.Integer(1)
+    for c in num_consts:
+        const_num *= c
+    u_raw = const_num * (num_polys[0] if num_polys else sp.Integer(1))
+    v_raw = den_factors[0]
+
+    msg_quotient = "Pada bentuk hasil bagi, pembilang dan penyebut masing-masing harus berupa polinomial berderajat maksimal 2."
+    u_expr, _ = _require_polynomial(u_raw, non_poly_msg=msg_quotient)
+    v_expr, v_deg = _require_polynomial(v_raw, non_poly_msg=msg_quotient)
+
+    if sp.simplify(v_expr) == 0:
+        raise ValidationError("Penyebut tidak boleh bernilai nol.")
+
+    # Pecahan konstanta murni (misal 1/2) ditangani sebagai polinomial konstan
+    if not u_expr.has(X) and not v_expr.has(X):
+        return _solve_polynomial_form(raw_expr, u_expr / v_expr)
+
+    u_prime = sp.diff(u_expr, X)
+    v_prime = sp.diff(v_expr, X)
+    expanded_num = sp.expand(u_prime * v_expr - u_expr * v_prime)
+    v_sq_tex = rf"{_wrap_paren_latex(v_expr)}^2"
+    deriv_unsimplified = expanded_num / (v_expr**2)
+    deriv_simplified = sp.cancel(deriv_unsimplified)
+
+    undefined_points, domain_note_latex, domain_explanation = _describe_quotient_domain(
+        v_expr, v_deg
+    )
+
+    steps: list[tuple[str, str]] = [
+        (
+            "Identifikasi pembilang u(x) dan penyebut v(x)",
+            rf"u(x) = {sp.latex(u_expr)}, \quad v(x) = {sp.latex(v_expr)}",
+        ),
+        (
+            "Hitung turunan u'(x) dan v'(x)",
+            rf"u'(x) = {sp.latex(u_prime)}, \quad v'(x) = {sp.latex(v_prime)}",
+        ),
+        (
+            "Substitusi ke rumus aturan hasil bagi",
+            rf"f'(x) = \frac{{{_wrap_paren_latex(u_prime)}{_wrap_paren_latex(v_expr)} - {_wrap_paren_latex(u_expr)}{_wrap_paren_latex(v_prime)}}}{{{v_sq_tex}}}",
+        ),
+        (
+            "Jabarkan pembilang",
+            rf"f'(x) = \frac{{{sp.latex(expanded_num)}}}{{{v_sq_tex}}}",
+        ),
+    ]
+
+    _, den_c = sp.fraction(deriv_simplified)
+    if sp.expand(den_c - sp.expand(v_expr**2)) != 0:
+        suffix = rf", \quad \text{{untuk }} {domain_note_latex}" if undefined_points else ""
+        label_simp = (
+            "Penyederhanaan akhir (dengan syarat domain tetap)"
+            if undefined_points
+            else "Penyederhanaan akhir"
+        )
+        steps.append((label_simp, rf"f'(x) = {sp.latex(deriv_simplified)}{suffix}"))
+        final_deriv_expr = deriv_simplified
+        final_deriv_latex = sp.latex(deriv_simplified)
+    else:
+        final_deriv_expr = deriv_unsimplified
+        final_deriv_latex = rf"\frac{{{sp.latex(expanded_num)}}}{{{v_sq_tex}}}"
+
+    if undefined_points:
+        steps.append(
+            (
+                "Titik tidak terdefinisi (pembuat nol penyebut v(x) = 0)",
+                rf"{sp.latex(v_expr)} = 0 \implies {domain_note_latex}",
+            )
+        )
+    else:
+        steps.append(
+            (
+                "Pemeriksaan pembuat nol penyebut",
+                rf"{sp.latex(v_expr)} \neq 0 \quad \forall x \in \mathbb{{R}}",
+            )
+        )
+
+    return DerivativeResult(
+        raw_input=raw_expr,
+        rule_type="quotient",
+        rule_label="Aturan Hasil Bagi",
+        formula_latex=r"\left(\frac{u}{v}\right)' = \frac{u'v - uv'}{v^2}, \quad v(x) \neq 0",
+        fx_expr=u_expr / v_expr,
+        fx_latex=rf"\frac{{{sp.latex(u_expr)}}}{{{sp.latex(v_expr)}}}",
+        derivative_expr=final_deriv_expr,
+        derivative_latex=final_deriv_latex,
+        steps_latex=steps,
+        undefined_points=undefined_points,
+        domain_note_latex=domain_note_latex,
+        domain_explanation=domain_explanation,
+        u_expr=u_expr,
+        v_expr=v_expr,
+        u_prime=u_prime,
+        v_prime=v_prime,
+    )
+
+
+def solve_first_derivative(raw_expr: str) -> DerivativeResult:
+    """Memparsing, memvalidasi, mendeteksi aturan, dan menghitung turunan pertama untuk Menu A."""
+    preprocessed = _preprocess_text(raw_expr, strip_fn_prefix=True)
+    expr = _safe_parse_expr(preprocessed, allow_x=True)
+
+    if isinstance(expr, (sp.Mul, sp.Pow)):
+        num_factors, den_factors = _collect_mul_factors(expr)
+        if den_factors:
+            return _solve_quotient_form(raw_expr, num_factors, den_factors)
+        if isinstance(expr, sp.Mul):
+            product_res = _solve_product_form(raw_expr, num_factors)
+            if product_res is not None:
+                return product_res
+
+    return _solve_polynomial_form(raw_expr, expr)
+
+
 def _parse_polynomial_branch(raw: str, branch_name: str) -> sp.Expr:
     preprocessed = _preprocess_text(raw, strip_fn_prefix=True)
-    expr, _ = _safe_parse_expr(preprocessed, allow_x=True)
-    is_poly, deg = _check_polynomial(expr, max_degree=2)
-    if not is_poly:
-        if deg > 2:
-            raise ValidationError(
-                f"{branch_name} memiliki derajat {deg}. Cabang fungsi harus berupa polinomial linear atau kuadrat (maksimal derajat 2)."
-            )
-        raise ValidationError(
-            f"{branch_name} harus berupa fungsi polinomial (konstan, linear, atau kuadrat)."
-        )
-    return sp.expand(expr)
+    expr = _safe_parse_expr(preprocessed, allow_x=True)
+    poly_expr, _ = _require_polynomial(
+        expr,
+        non_poly_msg=f"{branch_name} harus berupa fungsi polinomial (konstan, linear, atau kuadrat).",
+        over_degree_msg=None,
+    )
+    return poly_expr
 
 
 def _parse_real_constant(raw: str) -> sp.Expr:
     preprocessed = _preprocess_text(raw, strip_fn_prefix=False)
-    expr, _ = _safe_parse_expr(preprocessed, allow_x=False)
+    expr = _safe_parse_expr(preprocessed, allow_x=False)
     try:
         val = sp.simplify(expr)
     except ZeroDivisionError as exc:
-        raise ValidationError("Pembagian dengan nol pada titik sambung a tidak diperbolehkan.") from exc
+        raise ValidationError(
+            "Pembagian dengan nol pada titik sambung a tidak diperbolehkan."
+        ) from exc
     if val.has(sp.zoo, sp.oo, -sp.oo, sp.nan) or val.has(X) or not val.is_real:
         raise ValidationError("Nilai titik sambung a harus berupa bilangan real.")
     return val
@@ -697,11 +695,10 @@ def _format_limit_val(val: sp.Expr) -> str:
 def analyze_piecewise(
     left_raw: str, right_raw: str, a_raw: str
 ) -> PiecewiseResult:
-    """Analyze continuity and differentiability of a 2-branch piecewise polynomial at x = a."""
+    """Menganalisis kontinuitas dan diferensiabilitas fungsi potongan dua cabang di x = a."""
     left_expr = _parse_polynomial_branch(left_raw, "Cabang kiri (x < a)")
     right_expr = _parse_polynomial_branch(right_raw, "Cabang kanan (x ≥ a)")
     a_val = _parse_real_constant(a_raw)
-
     a_tex = sp.latex(a_val)
 
     f_a = sp.simplify(right_expr.subs(X, a_val))
@@ -718,24 +715,12 @@ def analyze_piecewise(
     right_branch_slope = sp.simplify(right_deriv_expr.subs(X, a_val))
 
     h = sp.Symbol("h", real=True)
-    formal_left_deriv = sp.limit(
-        (left_expr.subs(X, a_val + h) - f_a) / h, h, 0, dir="-"
-    )
-    formal_right_deriv = sp.limit(
-        (right_expr.subs(X, a_val + h) - f_a) / h, h, 0, dir="+"
-    )
+    formal_left_deriv = sp.limit((left_expr.subs(X, a_val + h) - f_a) / h, h, 0, dir="-")
+    formal_right_deriv = sp.limit((right_expr.subs(X, a_val + h) - f_a) / h, h, 0, dir="+")
 
     is_differentiable = is_continuous and bool(
         sp.simplify(left_branch_slope - right_branch_slope) == 0
     )
-
-    steps: list[tuple[str, str, str]] = [
-        (
-            f"1. Nilai Fungsi f({a_tex})",
-            rf"f({a_tex}) = \left. \left({sp.latex(right_expr)}\right) \right|_{{x={a_tex}}} = {sp.latex(f_a)}",
-            f"Karena x = {a_tex} termasuk dalam interval cabang kanan (x ≥ {a_tex}), evaluasi menggunakan rumus cabang kanan.",
-        )
-    ]
 
     cont_symbol = "=" if is_continuous else r"\neq"
     cont_status_tex = r"\text{Kontinu}" if is_continuous else r"\text{Tidak Kontinu}"
@@ -747,18 +732,9 @@ def analyze_piecewise(
         + rf"\lim_{{x \to {a_tex}^-}} f(x) {cont_symbol} \lim_{{x \to {a_tex}^+}} f(x) \implies \text{{Status: }} {cont_status_tex} \text{{ di }} x = {a_tex}"
     )
     cont_explain = (
-        f"Limit kiri ({sp.latex(limit_left)}), limit kanan ({sp.latex(limit_right)}), "
-        f"dan nilai fungsi f({a_tex}) = {sp.latex(f_a)} semuanya sama, sehingga fungsi kontinu di x = {a_tex}."
+        f"Limit kiri, limit kanan, dan f({a_tex}) bernilai sama ({sp.latex(f_a)}), sehingga fungsi kontinu di x = {a_tex}."
         if is_continuous
-        else f"Limit kiri ({sp.latex(limit_left)}) tidak sama dengan limit kanan ({sp.latex(limit_right)}), "
-        f"sehingga terjadi diskontinuitas loncat (fungsi tidak kontinu di x = {a_tex})."
-    )
-    steps.append(
-        (
-            f"2. Limit Kiri, Limit Kanan, dan Kontinuitas di x = {a_tex}",
-            limit_tex,
-            cont_explain,
-        )
+        else f"Limit kiri ({sp.latex(limit_left)}) ≠ limit kanan ({sp.latex(limit_right)}), sehingga fungsi tidak kontinu di x = {a_tex}."
     )
 
     if is_continuous:
@@ -768,11 +744,9 @@ def analyze_piecewise(
             + rf"f'_{{2}}(x) = {sp.latex(right_deriv_expr)} \implies f'_+({a_tex}) = {sp.latex(right_branch_slope)}"
         )
         deriv_explain = (
-            f"Karena fungsi kontinu di x = {a_tex}, turunan kiri dan kanan dapat dihitung dari turunan masing-masing cabang. "
-            f"Didapat f'_-({a_tex}) = f'_+({a_tex}) = {sp.latex(left_branch_slope)}."
+            f"Fungsi kontinu di x = {a_tex}; turunan kiri dan turunan kanan bernilai sama ({sp.latex(left_branch_slope)})."
             if is_differentiable
-            else f"Turunan kiri f'_-({a_tex}) = {sp.latex(left_branch_slope)} berbeda dengan "
-            f"turunan kanan f'_+({a_tex}) = {sp.latex(right_branch_slope)}."
+            else f"Turunan kiri f'_-({a_tex}) = {sp.latex(left_branch_slope)} berbeda dengan turunan kanan f'_+({a_tex}) = {sp.latex(right_branch_slope)}."
         )
     else:
         deriv_tex = (
@@ -783,54 +757,60 @@ def analyze_piecewise(
             + rf"\text{{(Gradien cabang: }} f'_{{1}}({a_tex}) = {sp.latex(left_branch_slope)}, \; f'_{{2}}({a_tex}) = {sp.latex(right_branch_slope)}\text{{)}}"
         )
         deriv_explain = (
-            f"Karena fungsi tidak kontinu di x = {a_tex}, limit definisi turunan kiri divergen "
-            f"({_format_limit_val(formal_left_deriv)}) sehingga f'_-({a_tex}) tidak ada, "
-            f"meskipun gradien turunan cabang masing-masing adalah {sp.latex(left_branch_slope)} dan {sp.latex(right_branch_slope)}."
+            f"Karena diskontinu di x = {a_tex}, limit definisi turunan kiri divergen "
+            f"({_format_limit_val(formal_left_deriv)}) sehingga f'_-({a_tex}) tidak ada; "
+            f"gradien masing-masing cabang adalah {sp.latex(left_branch_slope)} dan {sp.latex(right_branch_slope)}."
         )
 
-    steps.append(
+    steps: list[tuple[str, str, str]] = [
+        (
+            f"1. Nilai Fungsi f({a_tex})",
+            rf"f({a_tex}) = \left. \left({sp.latex(right_expr)}\right) \right|_{{x={a_tex}}} = {sp.latex(f_a)}",
+            f"Titik x = {a_tex} berada pada cabang kanan (x ≥ {a_tex}).",
+        ),
+        (
+            f"2. Limit Kiri, Limit Kanan, dan Kontinuitas di x = {a_tex}",
+            limit_tex,
+            cont_explain,
+        ),
         (
             f"3. Turunan Kiri f'_-({a_tex}) dan Turunan Kanan f'_+({a_tex})",
             deriv_tex,
             deriv_explain,
-        )
-    )
+        ),
+    ]
 
     if is_differentiable:
         status_title = f"Diferensiabel di x = {a_tex}"
         reason_summary = (
             f"Fungsi kontinu di x = {a_tex} dan turunan kiri sama dengan turunan kanan "
-            f"(f'_-({a_tex}) = f'_+({a_tex}) = {sp.latex(left_branch_slope)})."
+            f"({sp.latex(left_branch_slope)})."
         )
         reason_detail = (
-            f"Dengan demikian, f'({a_tex}) ada dan bernilai {sp.latex(left_branch_slope)}. "
-            "Kedua cabang tersambung secara mulus (smooth) tanpa sudut tajam."
+            f"Nilai turunan di titik sambung adalah f'({a_tex}) = {sp.latex(left_branch_slope)}."
         )
     elif not is_continuous:
         status_title = f"Tidak diferensiabel di x = {a_tex}"
         reason_summary = (
-            f"Fungsi tidak kontinu di x = {a_tex} karena limit kiri ≠ limit kanan "
-            f"({sp.latex(limit_left)} ≠ {sp.latex(limit_right)})."
+            f"Fungsi tidak kontinu di x = {a_tex} karena limit kiri ({sp.latex(limit_left)}) ≠ limit kanan ({sp.latex(limit_right)})."
         )
-        extra = ""
         if sp.simplify(left_branch_slope - right_branch_slope) == 0:
-            extra = (
-                f" Meskipun gradien kedua cabang di sekitar x = {a_tex} kebetulan sama "
-                f"({sp.latex(left_branch_slope)}), fungsi tetap tidak diferensiabel karena grafiknya terputus."
+            reason_detail = (
+                f"Kontinuitas adalah syarat perlu diferensiabilitas; meskipun gradien kedua cabang sama "
+                f"({sp.latex(left_branch_slope)}), grafik terputus di x = {a_tex}."
             )
-        reason_detail = (
-            "Teorema dasar kalkulus menyatakan bahwa kontinuitas merupakan syarat perlu bagi diferensiabilitas. "
-            f"Karena fungsi diskontinu di x = {a_tex}, fungsi otomatis tidak diferensiabel di titik tersebut.{extra}"
-        )
+        else:
+            reason_detail = (
+                f"Kontinuitas adalah syarat perlu diferensiabilitas, sehingga fungsi tidak diferensiabel di x = {a_tex}."
+            )
     else:
         status_title = f"Tidak diferensiabel di x = {a_tex}"
         reason_summary = (
-            f"Fungsi kontinu di x = {a_tex}, tetapi turunan kiri ≠ turunan kanan "
-            f"({sp.latex(left_branch_slope)} ≠ {sp.latex(right_branch_slope)})."
+            f"Fungsi kontinu di x = {a_tex}, tetapi turunan kiri ({sp.latex(left_branch_slope)}) ≠ "
+            f"turunan kanan ({sp.latex(right_branch_slope)})."
         )
         reason_detail = (
-            f"Walaupun kedua cabang bertemu di titik ({a_tex}, {sp.latex(f_a)}), kemiringannya berubah secara tiba-tiba "
-            f"dari {sp.latex(left_branch_slope)} menjadi {sp.latex(right_branch_slope)}, membentuk sudut tajam (corner)."
+            f"Kedua cabang bertemu di ({a_tex}, {sp.latex(f_a)}) dengan kemiringan berbeda, membentuk sudut tajam."
         )
 
     return PiecewiseResult(

@@ -1,4 +1,4 @@
-"""Unit tests for calculator.py covering all mandatory and edge cases."""
+"""Pengujian unit untuk calculator.py mencakup seluruh kasus wajib dan kasus batas."""
 
 import pytest
 import sympy as sp
@@ -12,7 +12,7 @@ from calculator import (
 
 
 class TestMandatoryCases:
-    """5 kasus uji wajib sesuai spesifikasi."""
+    """Lima kasus uji wajib sesuai spesifikasi."""
 
     def test_case_1_power_rule_polynomial(self):
         # 1. f(x) = 4x^2 + 3x - 2 -> f'(x) = 8x + 3 (Aturan pangkat)

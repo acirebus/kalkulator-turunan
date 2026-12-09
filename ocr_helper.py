@@ -58,6 +58,7 @@ def _get_rapid_ocr():
 
 def normalize_ocr_math(text: str) -> str:
     """Merapikan karakter matematika umum hasil pembacaan OCR."""
+    # Ubah simbol hasil foto ke bentuk teks yang dikenali kalkulator.
     cleaned = text.strip().translate(_REPLACEMENTS)
     cleaned = _PREFIX_RE.sub("", cleaned).strip()
     cleaned = re.sub(r"√\s*\(", " sqrt(", cleaned)
@@ -97,6 +98,7 @@ def _parse_offline_lines(lines: list[str]) -> tuple[Literal["A", "B"], str, str,
     return "A", candidate, "", "", ""
 
 
+#Ekstrak teks menggunakan RapidOCR (optical character recognition) bila gemini API mati
 def _extract_with_rapidocr(image_bytes: bytes) -> OCRResult:
     """Membaca teks soal menggunakan RapidOCR (offline)."""
     try:
@@ -128,12 +130,13 @@ def _extract_with_rapidocr(image_bytes: bytes) -> OCRResult:
         a_val=a_v,
     )
 
-
+#Ekstrak teks menggunakan Gemini Vision API dengan kunci API yang disediakan sy
 def _extract_with_gemini(image_bytes: bytes, mime_type: str, api_key: str) -> OCRResult:
     """Membaca ekspresi matematika dari gambar menggunakan Gemini Vision API."""
     from google import genai
     from google.genai import types
 
+    #prompt khusus ambil soal emteka
     prompt = (
         "Baca soal matematika pada gambar ini lalu ekstrak ke format JSON valid tanpa markdown.\n"
         "Aturan penulisan ekspresi:\n"
@@ -144,7 +147,7 @@ def _extract_with_gemini(image_bytes: bytes, mime_type: str, api_key: str) -> OC
         '  {"menu": "B", "fx": "", "left": "...", "right": "...", "a": "...", "raw_text": "..."}\n'
         "Kembalikan HANYA objek JSON."
     )
-
+    #bila gagal
     try:
         client = genai.Client(api_key=api_key)
         response = client.models.generate_content(
@@ -168,6 +171,7 @@ def _extract_with_gemini(image_bytes: bytes, mime_type: str, api_key: str) -> OC
             f"Respons Vision API tidak berbentuk JSON yang valid: {text}"
         ) from exc
 
+    # Batasi pilihan menu ke A atau B sebelum membentuk hasil.
     menu: Literal["A", "B"] = "B" if str(data.get("menu", "A")).upper() == "B" else "A"
     return OCRResult(
         raw_text=str(data.get("raw_text", "")),

@@ -20,6 +20,7 @@ from sympy.parsing.sympy_parser import (
 X = sp.Symbol("x", real=True)
 
 _TRANSFORMS = standard_transformations + (
+    # Izinkan perkalian tersirat (misalnya 2x) dan tanda ^ untuk pangkat.
     implicit_multiplication_application,
     convert_xor,
 )
@@ -126,7 +127,7 @@ def _preprocess_text(raw: str, strip_fn_prefix: bool = True) -> str:
         raise ValidationError(
             "Gunakan tanda titik (.) sebagai pemisah desimal, bukan koma (,)."
         )
-    # Sisipkan spasi sebelum 'sqrt' agar penulisan rapat seperti x√(x+1) atau √3x terpisah menjadi perkalian
+    # Samakan beberapa cara menulis akar agar tahap validasi cukup menangani format sqrt(...).
     text = re.sub(r"\bakar\s*\(", " sqrt(", text, flags=re.IGNORECASE)
     text = re.sub(r"√\s*\(", " sqrt(", text)
     text = re.sub(r"√\s*(\d+(?:\.\d+)?)", r" sqrt(\1) ", text)
@@ -189,6 +190,7 @@ def _validate_tokens(text: str, allow_x: bool = True) -> str:
     if not tokens:
         raise ValidationError("Ekspresi tidak boleh kosong.")
 
+    # Bangun ulang ekspresi dari token yang sudah diizinkan, bukan dari teks mentah.
     normalized_parts: list[str] = []
     for idx, (ttype, tval) in enumerate(tokens):
         if ttype == tokenize.NAME and tval == "sqrt":
@@ -216,7 +218,7 @@ def _validate_tokens(text: str, allow_x: bool = True) -> str:
                 ttype in (tokenize.NUMBER, tokenize.NAME)
                 or (ttype == tokenize.OP and tval == "(")
             )
-            # Jangan sisipkan '*' antara 'sqrt' dan '('
+            # Tambahkan '*' untuk perkalian tersirat, kecuali sebelum kurung sqrt.
             if prev_is_val and curr_is_val:
                 normalized_parts.append("*")
         normalized_parts.append(tval)
@@ -261,6 +263,7 @@ def _safe_parse_expr(raw_text: str, allow_x: bool = True) -> sp.Expr:
 
     float_atoms = list(expr.atoms(sp.Float))
     if float_atoms:
+        # Ubah desimal menjadi pecahan eksak agar hasil simbolik tidak membawa galat pembulatan.
         expr = expr.xreplace({f: sp.Rational(str(f)) for f in float_atoms})
 
     _validate_algebraic_powers(expr, has_slash="/" in validated_text)
@@ -287,7 +290,7 @@ def _validate_algebraic_powers(expr: sp.Expr, has_slash: bool) -> None:
                 "Pangkat harus berupa bilangan bulat non-negatif (0, 1, 2) atau pangkat akar rasional (misal 1/2)."
             )
 
-        # parse_expr(..., evaluate=False) mewakili A / B sebagai Mul(A, Pow(B, -1))
+        # Pembagian ditulis sebagai pangkat -1 oleh SymPy; izinkan hanya bentuk hasil bagi.
         if exp_val < 0:
             if exp_val == -1 and has_slash:
                 continue
@@ -355,7 +358,7 @@ def _validate_algebraic_component(
     if not _has_variable_root(expr):
         raise ValidationError(non_alg_msg)
 
-    # Pastikan tidak ada penyebut bervariabel x di dalam komponen (harus lewat bentuk hasil bagi)
+    # Penyebut yang memuat x harus diproses sebagai bentuk hasil bagi, bukan komponen biasa.
     for node in sp.preorder_traversal(expr):
         if isinstance(node, sp.Pow):
             base, exp = node.args
@@ -404,6 +407,7 @@ def _format_power_rule_steps(
     expanded = sp.expand(expr)
     deriv = sp.diff(expanded, X)
 
+    # Ambil koefisien tiap pangkat agar langkah aturan pangkat dapat ditampilkan per suku.
     poly = sp.Poly(expanded, X) if expanded.has(X) else None
     a = poly.nth(2) if poly is not None else sp.Integer(0)
     b = poly.nth(1) if poly is not None else sp.Integer(0)
@@ -511,6 +515,7 @@ def _collect_mul_factors(expr: sp.Expr) -> tuple[list[sp.Expr], list[sp.Expr]]:
     den_factors: list[sp.Expr] = []
 
     for arg in args:
+        # Pangkat bulat negatif menunjukkan faktor yang perlu dipindahkan ke penyebut.
         if isinstance(arg, sp.Pow) and sp.simplify(arg.exp).is_Integer and int(sp.simplify(arg.exp)) < 0:
             power = -int(sp.simplify(arg.exp))
             den_factors.append(arg.base if power == 1 else arg.base**power)
@@ -527,6 +532,7 @@ def _collect_mul_factors(expr: sp.Expr) -> tuple[list[sp.Expr], list[sp.Expr]]:
 def _solve_general_domain(expr_fx: sp.Expr, expr_dfx: sp.Expr) -> tuple[str, str]:
     """Menentukan domain real untuk f(x) dan f'(x) bila terdapat bentuk akar atau pembagi."""
     try:
+        # Domain turunan dipakai karena domainnya dapat lebih sempit daripada domain fungsi.
         dom_f = continuous_domain(expr_fx, X, sp.S.Reals)
         dom_df = continuous_domain(expr_dfx, X, sp.S.Reals)
     except Exception:
@@ -592,6 +598,7 @@ def _solve_product_form(
     var_factors: list[sp.Expr] = []
     any_root = False
 
+    # Gabungkan konstanta ke faktor pertama; aturan hasil kali hanya perlu dua faktor variabel.
     for factor in num_factors:
         validated_f, has_root, deg = _validate_algebraic_component(
             factor,
@@ -720,6 +727,7 @@ def _solve_quotient_form(
             "Bentuk hasil bagi hanya mendukung satu penyebut, contoh: (x + 1)/(x - 2) atau (x + 1)/sqrt(x - 2)."
         )
 
+    # Pisahkan konstanta dari faktor variabel sebelum membentuk u(x) / v(x).
     num_consts = [f for f in num_factors if not f.has(X)]
     num_vars = [f for f in num_factors if f.has(X)]
     if len(num_vars) > 1:
@@ -777,6 +785,7 @@ def _solve_quotient_form(
         ),
     ]
 
+    # Jangan hilangkan syarat penyebut asli saat menyederhanakan turunan.
     if any_root:
         if sp.latex(deriv_simplified) != sp.latex(deriv_unsimplified):
             steps.append(("Penyederhanaan akhir", rf"f'(x) = {sp.latex(deriv_simplified)}"))
@@ -840,6 +849,7 @@ def solve_first_derivative(raw_expr: str) -> DerivativeResult:
     preprocessed = _preprocess_text(raw_expr, strip_fn_prefix=True)
     expr = _safe_parse_expr(preprocessed, allow_x=True)
 
+    # Kenali hasil bagi lebih dulu, lalu hasil kali; sisanya ditangani sebagai satu ekspresi.
     if isinstance(expr, (sp.Mul, sp.Pow)):
         num_factors, den_factors = _collect_mul_factors(expr)
         if den_factors:
@@ -916,6 +926,7 @@ def analyze_piecewise(
     _ensure_real_near_point(left_expr, a_val, "left", "Cabang kiri (x < a)")
     _ensure_real_near_point(right_expr, a_val, "right", "Cabang kanan (x ≥ a)")
 
+    # Titik a termasuk cabang kanan, sedangkan limit dihitung dari masing-masing sisi.
     f_a = sp.simplify(right_expr.subs(X, a_val))
     limit_left = sp.simplify(sp.limit(left_expr, X, a_val, dir="-"))
     limit_right = sp.simplify(sp.limit(right_expr, X, a_val, dir="+"))
@@ -931,7 +942,7 @@ def analyze_piecewise(
         and sp.simplify(limit_right - f_a) == 0
     )
 
-    # Hitung turunan satu sisi memakai limit agar bentuk akar di titik batas (misal x=0) tidak gagal substitusi
+    # Gunakan limit turunan agar bentuk akar tetap dapat dianalisis di titik batas seperti x = 0.
     left_deriv_expr = sp.simplify(sp.diff(left_expr, X))
     right_deriv_expr = sp.simplify(sp.diff(right_expr, X))
     left_branch_slope = sp.simplify(sp.limit(left_deriv_expr, X, a_val, dir="-"))
@@ -946,6 +957,7 @@ def analyze_piecewise(
         and bool(right_branch_slope.is_real and right_branch_slope.is_finite)
         and sp.simplify(left_branch_slope - right_branch_slope) == 0
     )
+    # Diferensiabilitas mensyaratkan fungsi kontinu dan gradien kiri-kanan sama serta berhingga.
     is_differentiable = is_continuous and slopes_finite_and_equal
 
     cont_symbol = "=" if is_continuous else r"\neq"

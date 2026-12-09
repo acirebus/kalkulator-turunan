@@ -57,6 +57,7 @@ def _eval_expr_array(expr: sp.Expr, xs: np.ndarray, y_clip: float = 40.0) -> np.
     with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
         raw = fn(xs)
         arr = np.broadcast_to(np.asarray(raw, dtype=float), xs.shape).copy()
+    # Sembunyikan nilai tak hingga dan nilai ekstrem agar grafik tetap terbaca.
     arr[~np.isfinite(arr)] = np.nan
     arr[np.abs(arr) > y_clip] = np.nan
     return arr
@@ -133,6 +134,7 @@ def _plot_menu_b(res: PiecewiseResult) -> go.Figure:
     m_right = float(res.right_branch_slope.evalf())
 
     half_span = 4.0
+    # Pisahkan sampel kiri dan kanan supaya grafik tidak menyambungkan cabang melewati x = a.
     xs_left = np.linspace(a_num - half_span, a_num - 1e-4, 250)
     xs_right = np.linspace(a_num, a_num + half_span, 250)
 
@@ -243,6 +245,7 @@ def _init_session_state() -> None:
         "ocr_a": "1",
     }
     for key, val in defaults.items():
+        # Pertahankan isian yang sudah dibuat pengguna selama sesi berlangsung.
         if key not in st.session_state:
             st.session_state[key] = val
 
@@ -278,7 +281,7 @@ def _render_sidebar() -> None:
             """
         )
 
-
+#render panel foto soal
 def _render_photo_scanner() -> None:
     """Menampilkan panel unggah/kamera foto soal dan memindahkan hasilnya ke kalkulator."""
     with st.expander("Foto Soal (Unggah Gambar atau Kamera)", expanded=False):
@@ -310,6 +313,7 @@ def _render_photo_scanner() -> None:
                             uploaded.getvalue(),
                             mime_type=uploaded.type or "image/png",
                         )
+                        # Simpan hasil agar ekspresi dapat diperiksa dan diedit sebelum dipakai.
                         st.session_state["ocr_ready"] = True
                         st.session_state["ocr_raw"] = ocr_res.raw_text
                         st.session_state["ocr_engine"] = ocr_res.engine_label
@@ -353,7 +357,7 @@ def _render_photo_scanner() -> None:
                     st.session_state["pw_a"] = edited_a
                     st.rerun()
 
-
+#render ui menu a
 def _render_menu_a() -> None:
     """Merender antarmuka Menu A untuk menghitung turunan pertama beserta langkah dan grafiknya."""
     st.subheader("Kalkulator Turunan Pertama f'(x)")
@@ -379,6 +383,7 @@ def _render_menu_a() -> None:
     try:
         res = solve_first_derivative(expr_input)
     except ValidationError as exc:
+        # Tampilkan alasan penolakan input dan hentikan render hasil yang tidak tersedia.
         st.error(f"Input tidak valid: {exc}")
         return
 
@@ -414,7 +419,7 @@ def _render_menu_a() -> None:
     with st.expander("Grafik f(x) dan f'(x)", expanded=True):
         st.plotly_chart(_plot_menu_a(res), width="stretch")
 
-
+#render ui menu b
 def _render_menu_b() -> None:
     """Merender antarmuka Menu B untuk menguji kontinuitas dan diferensiabilitas fungsi potongan."""
     st.subheader("Pemeriksa Diferensiabilitas Fungsi Potongan")
@@ -449,6 +454,7 @@ def _render_menu_b() -> None:
     try:
         res = analyze_piecewise(left_raw, right_raw, a_raw)
     except ValidationError as exc:
+        # Jangan tampilkan hasil analisis jika salah satu input tidak valid.
         st.error(f"Input tidak valid: {exc}")
         return
 
@@ -488,6 +494,7 @@ def _render_menu_b() -> None:
         st.plotly_chart(_plot_menu_b(res), width="stretch")
 
 
+#paling utamanya ini
 def main() -> None:
     """Menjalankan aplikasi utama Turunin beserta panel Foto Soal dan dua tab kalkulator."""
     _init_session_state()
@@ -497,6 +504,7 @@ def main() -> None:
     st.caption("Kalkulator Turunan dan Diferensiabilitas Fungsi")
     _render_photo_scanner()
 
+    #tab menu
     tab_a, tab_b = st.tabs(
         [
             "Menu A: Turunan Pertama f'(x)",

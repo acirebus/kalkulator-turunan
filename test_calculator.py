@@ -234,3 +234,76 @@ class TestPhotoOCR:
 
         monkeypatch.setattr(st, "secrets", {})
         assert _resolve_gemini_api_key() == "env-key"
+
+
+class TestRootInputs:
+    """Pengujian dukungan input akar (sqrt, √, akar, dan pangkat pecahan)."""
+
+    def test_menu_a_sqrt_and_unicode_root(self):
+        res1 = solve_first_derivative("sqrt(2x + 1)")
+        assert res1.rule_type == "polynomial"
+        assert sp.simplify(res1.derivative_expr - 1 / sp.sqrt(2 * X + 1)) == 0
+
+        res2 = solve_first_derivative("√x + 3x")
+        assert res2.rule_type == "polynomial"
+        assert sp.simplify(res2.derivative_expr - (1 / (2 * sp.sqrt(X)) + 3)) == 0
+
+        res3 = solve_first_derivative("akar(x^2 + 1)")
+        assert sp.simplify(res3.derivative_expr - X / sp.sqrt(X**2 + 1)) == 0
+
+        res4 = solve_first_derivative("x^(1/2)")
+        assert sp.simplify(res4.derivative_expr - 1 / (2 * sp.sqrt(X))) == 0
+
+    def test_menu_a_constant_root_in_polynomial(self):
+        res = solve_first_derivative("sqrt(2)x^2 - √3x + 1")
+        assert res.rule_type == "polynomial"
+        assert sp.simplify(res.derivative_expr - (2 * sp.sqrt(2) * X - sp.sqrt(3))) == 0
+
+    def test_menu_a_product_and_quotient_with_roots(self):
+        res_prod = solve_first_derivative("x*√(x + 1)")
+        assert res_prod.rule_type == "product"
+        expected_prod = sp.sqrt(X + 1) + X / (2 * sp.sqrt(X + 1))
+        assert sp.simplify(res_prod.derivative_expr - expected_prod) == 0
+
+        res_quot = solve_first_derivative("(x + 1)/sqrt(x - 2)")
+        assert res_quot.rule_type == "quotient"
+        expected_quot = (X - 5) / (2 * (X - 2) ** sp.Rational(3, 2))
+        assert sp.simplify(res_quot.derivative_expr - expected_quot) == 0
+        assert res_quot.undefined_points == [sp.Integer(2)]
+
+    def test_menu_b_piecewise_with_root_and_radical_join_point(self):
+        # Halus di x = 1: (1/2)x + 1/2 dan sqrt(x) -> f(1) = 1, f'-(1) = 1/2, f'+(1) = 1/2
+        res = analyze_piecewise("(1/2)x + 1/2", "√x", "1")
+        assert res.is_continuous is True
+        assert res.is_differentiable is True
+        assert res.left_branch_slope == sp.Rational(1, 2)
+        assert res.right_branch_slope == sp.Rational(1, 2)
+
+        # Titik sambung a = sqrt(2): x^2 (kiri) dan 2*sqrt(2)*x - 2 (kanan)
+        res_rad = analyze_piecewise("x^2", "2*sqrt(2)*x - 2", "√2")
+        assert res_rad.a_val == sp.sqrt(2)
+        assert res_rad.is_continuous is True
+        assert res_rad.is_differentiable is True
+
+        # Ujung akar di a = 0: 0 (x < 0) dan sqrt(x) (x >= 0) -> kontinu tapi turunan kanan +oo
+        res_vert = analyze_piecewise("0", "sqrt(x)", "0")
+        assert res_vert.is_continuous is True
+        assert res_vert.is_differentiable is False
+        assert res_vert.right_branch_slope == sp.oo
+
+    @pytest.mark.parametrize(
+        "bad_root",
+        [
+            "sqrt(x^3 + 1)",
+            "sqrt",
+            "x√",
+            "x^(-1/2)",
+        ],
+    )
+    def test_invalid_root_inputs_rejected(self, bad_root):
+        with pytest.raises(ValidationError):
+            solve_first_derivative(bad_root)
+
+    def test_piecewise_non_real_root_branch_rejected(self):
+        with pytest.raises(ValidationError):
+            analyze_piecewise("sqrt(x)", "x", "-1")

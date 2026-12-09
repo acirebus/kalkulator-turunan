@@ -60,6 +60,9 @@ def normalize_ocr_math(text: str) -> str:
     """Merapikan karakter matematika umum hasil pembacaan OCR."""
     cleaned = text.strip().translate(_REPLACEMENTS)
     cleaned = _PREFIX_RE.sub("", cleaned).strip()
+    cleaned = re.sub(r"√\s*\(", " sqrt(", cleaned)
+    cleaned = re.sub(r"√\s*(\d+(?:\.\d+)?)", r" sqrt(\1) ", cleaned)
+    cleaned = re.sub(r"√\s*([a-zA-Z]+)", r" sqrt(\1) ", cleaned)
     cleaned = re.sub(r"\s+", " ", cleaned)
     # Rapikan spasi di sekitar tanda pangkat, misal '4 x ^ 2' -> '4x^2'
     cleaned = re.sub(r"\s*\^\s*", "^", cleaned)
@@ -134,7 +137,7 @@ def _extract_with_gemini(image_bytes: bytes, mime_type: str, api_key: str) -> OC
     prompt = (
         "Baca soal matematika pada gambar ini lalu ekstrak ke format JSON valid tanpa markdown.\n"
         "Aturan penulisan ekspresi:\n"
-        "- Gunakan variabel x, pangkat dengan '^' (contoh: 4x^2 + 3x - 2), hasil kali (2x + 1)(x - 3), dan pembagian dengan '/' (contoh: (x + 1)/(x - 2)).\n"
+        "- Gunakan variabel x, pangkat dengan '^' (contoh: 4x^2 + 3x - 2), akar kuadrat dengan 'sqrt(...)' (contoh: sqrt(x + 1)), hasil kali (2x + 1)(x - 3), dan pembagian dengan '/' (contoh: (x + 1)/(x - 2)).\n"
         "- Jika soal berisi satu fungsi aljabar f(x) untuk dicari turunannya, isi:\n"
         '  {"menu": "A", "fx": "...", "left": "", "right": "", "a": "", "raw_text": "..."}\n'
         "- Jika soal berisi fungsi potongan (piecewise) dua cabang (x < a dan x >= a), isi:\n"
@@ -200,6 +203,7 @@ def extract_math_from_image(
     gemini_api_key: str | None = None,
 ) -> OCRResult:
     """Mengekstrak ekspresi matematika dari foto soal (Gemini Vision jika tersedia, atau RapidOCR offline)."""
+    # Pakai Gemini Vision bila API key developer tersedia; jika tidak, fallback ke RapidOCR offline
     key = _resolve_gemini_api_key(gemini_api_key)
     if key:
         return _extract_with_gemini(image_bytes, mime_type=mime_type, api_key=key)

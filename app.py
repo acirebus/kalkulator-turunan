@@ -27,13 +27,18 @@ MENU_A_PRESETS: list[tuple[str, dict[str, str]]] = [
     ("Polinomial: 4x² + 3x - 2", {"menu_a_expr": "4x^2 + 3x - 2"}),
     ("Hasil kali: (2x + 1)(x - 3)", {"menu_a_expr": "(2x + 1)(x - 3)"}),
     ("Hasil bagi: (x + 1)/(x - 2)", {"menu_a_expr": "(x + 1)/(x - 2)"}),
-    ("Kuadrat bagi: (x² + 1)/(x² - 4)", {"menu_a_expr": "(x^2 + 1)/(x^2 - 4)"}),
+    ("Akar: √(2x + 1)", {"menu_a_expr": "sqrt(2x + 1)"}),
+    ("Hasil bagi akar: (x + 1)/√(x - 2)", {"menu_a_expr": "(x + 1)/sqrt(x - 2)"}),
 ]
 
 MENU_B_PRESETS: list[tuple[str, dict[str, str]]] = [
     (
         "Diferensiabel: x² | 2x - 1 (a = 1)",
         {"pw_left": "x^2", "pw_right": "2x - 1", "pw_a": "1"},
+    ),
+    (
+        "Diferensiabel akar: (1/2)x + 1/2 | √x (a = 1)",
+        {"pw_left": "(1/2)x + 1/2", "pw_right": "sqrt(x)", "pw_a": "1"},
     ),
     (
         "Sudut tajam: x² | 3x - 2 (a = 1)",
@@ -77,6 +82,7 @@ def _plot_menu_a(res: DerivativeResult) -> go.Figure:
     center = float(np.mean(poles)) if poles else 0.0
     span = max(6.0, (max(poles) - min(poles)) + 6.0) if poles else 10.0
 
+    # Sisipkan NaN di sekitar titik pembuat nol penyebut agar garis grafik tidak melompat melintasi asimtot
     xs = np.linspace(center - span / 2, center + span / 2, 900)
     for p in poles:
         xs[np.abs(xs - p) < (span / 350.0)] = np.nan
@@ -150,27 +156,30 @@ def _plot_menu_b(res: PiecewiseResult) -> go.Figure:
         )
     )
 
+    # Gambar sinar garis singgung kiri/kanan hanya bila kemiringan berhingga (bukan garis singgung vertikal)
     ray_len = 1.1
-    xs_tan_l = np.array([a_num - ray_len, a_num])
-    xs_tan_r = np.array([a_num, a_num + ray_len])
-    fig.add_trace(
-        go.Scatter(
-            x=xs_tan_l,
-            y=lim_l_num + m_left * (xs_tan_l - a_num),
-            mode="lines",
-            name="Garis singgung kiri",
-            line=dict(color="#60a5fa", width=1.8, dash="dot"),
+    if np.isfinite(m_left):
+        xs_tan_l = np.array([a_num - ray_len, a_num])
+        fig.add_trace(
+            go.Scatter(
+                x=xs_tan_l,
+                y=lim_l_num + m_left * (xs_tan_l - a_num),
+                mode="lines",
+                name="Garis singgung kiri",
+                line=dict(color="#60a5fa", width=1.8, dash="dot"),
+            )
         )
-    )
-    fig.add_trace(
-        go.Scatter(
-            x=xs_tan_r,
-            y=f_a_num + m_right * (xs_tan_r - a_num),
-            mode="lines",
-            name="Garis singgung kanan",
-            line=dict(color="#34d399", width=1.8, dash="dot"),
+    if np.isfinite(m_right):
+        xs_tan_r = np.array([a_num, a_num + ray_len])
+        fig.add_trace(
+            go.Scatter(
+                x=xs_tan_r,
+                y=f_a_num + m_right * (xs_tan_r - a_num),
+                mode="lines",
+                name="Garis singgung kanan",
+                line=dict(color="#34d399", width=1.8, dash="dot"),
+            )
         )
-    )
 
     if not res.is_continuous:
         fig.add_trace(
@@ -218,6 +227,7 @@ def _render_preset_popover(presets: list[tuple[str, dict[str, str]]], prefix: st
 
 
 def _init_session_state() -> None:
+    """Menginisialisasi nilai bawaan state input dan hasil OCR pada sesi Streamlit."""
     defaults = {
         "menu_a_expr": "4x^2 + 3x - 2",
         "pw_left": "x^2",
@@ -238,13 +248,15 @@ def _init_session_state() -> None:
 
 
 def _render_sidebar() -> None:
+    """Menampilkan panduan penulisan ekspresi dan syarat diferensiabilitas di sidebar."""
     with st.sidebar:
         st.header("Panduan Input")
         st.markdown(
             """
             - Variabel yang diterima hanya `x`.
-            - Pangkat ditulis dengan `^`, misalnya `4x^2`.
-            - Perkalian implisit didukung: `3x`, `(2x + 1)(x - 3)`.
+            - Pangkat ditulis dengan `^`, misalnya `4x^2` atau `x^(1/2)`.
+            - Bentuk akar ditulis `sqrt(...)`, `√(...)`, atau `akar(...)`, misalnya `sqrt(x + 1)` atau `√x`.
+            - Perkalian implisit didukung: `3x`, `(2x + 1)(x - 3)`, `2√x`.
             - Desimal menggunakan titik (`.`), misalnya `0.5x^2`.
             """
         )
@@ -343,9 +355,10 @@ def _render_photo_scanner() -> None:
 
 
 def _render_menu_a() -> None:
+    """Merender antarmuka Menu A untuk menghitung turunan pertama beserta langkah dan grafiknya."""
     st.subheader("Kalkulator Turunan Pertama f'(x)")
     st.caption(
-        "Menerima polinomial tunggal, hasil kali dua polinomial, atau hasil bagi dua polinomial (masing-masing berderajat maksimal 2)."
+        "Menerima polinomial tunggal, bentuk akar (sqrt/√), hasil kali dua komponen, atau hasil bagi dua komponen (derajat maks. 2)."
     )
 
     _render_preset_popover(MENU_A_PRESETS, "preset_a")
@@ -356,7 +369,7 @@ def _render_menu_a() -> None:
             expr_input = st.text_input(
                 "Ekspresi f(x)",
                 key="menu_a_expr",
-                placeholder="Contoh: 4x^2 + 3x - 2, (2x + 1)(x - 3), atau (x + 1)/(x - 2)",
+                placeholder="Contoh: 4x^2 + 3x - 2, sqrt(2x + 1), (2x + 1)(x - 3), atau (x + 1)/√(x - 2)",
             )
         with col_btn:
             st.write("")
@@ -379,7 +392,7 @@ def _render_menu_a() -> None:
     with m2:
         with st.container(border=True):
             st.markdown("**Turunan Pertama f'(x)**")
-            if res.rule_type == "quotient" and res.undefined_points:
+            if res.domain_note_latex != r"x \in \mathbb{R}":
                 st.latex(rf"f'(x) = {res.derivative_latex}, \quad {res.domain_note_latex}")
             else:
                 st.latex(rf"f'(x) = {res.derivative_latex}")
@@ -387,11 +400,8 @@ def _render_menu_a() -> None:
     st.markdown("**Rumus Acuan**")
     st.latex(res.formula_latex)
 
-    if res.rule_type == "quotient":
-        if res.undefined_points:
-            st.warning(f"Titik tidak terdefinisi: {res.domain_explanation}")
-        else:
-            st.info(f"Domain: {res.domain_explanation}")
+    if res.domain_note_latex != r"x \in \mathbb{R}":
+        st.warning(f"Batasan Domain: {res.domain_explanation}")
     else:
         st.caption(f"Domain: {res.domain_explanation}")
 
@@ -406,9 +416,10 @@ def _render_menu_a() -> None:
 
 
 def _render_menu_b() -> None:
+    """Merender antarmuka Menu B untuk menguji kontinuitas dan diferensiabilitas fungsi potongan."""
     st.subheader("Pemeriksa Diferensiabilitas Fungsi Potongan")
     st.caption(
-        "Cabang kiri (x < a) dan cabang kanan (x ≥ a) berupa polinomial konstan, linear, atau kuadrat."
+        "Cabang kiri (x < a) dan cabang kanan (x ≥ a) berupa polinomial (maks. derajat 2) atau bentuk akar."
     )
 
     _render_preset_popover(MENU_B_PRESETS, "preset_b")
@@ -478,6 +489,7 @@ def _render_menu_b() -> None:
 
 
 def main() -> None:
+    """Menjalankan aplikasi utama Turunin beserta panel Foto Soal dan dua tab kalkulator."""
     _init_session_state()
     _render_sidebar()
 

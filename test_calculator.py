@@ -86,6 +86,11 @@ class TestAdditionalCasesAndValidation:
         assert res.rule_type == "polynomial"
         assert sp.simplify(res.derivative_expr - (-4 * X)) == 0
 
+    def test_polynomial_degree_higher_than_two(self):
+        res = solve_first_derivative("x^5 + 3x^3 - 2x + 7")
+        assert res.rule_type == "polynomial"
+        assert sp.simplify(res.derivative_expr - (5 * X**4 + 9 * X**2 - 2)) == 0
+
     def test_product_rule_quadratic_times_linear(self):
         res = solve_first_derivative("(x^2 + 1)(2x - 5)")
         assert res.rule_type == "product"
@@ -102,6 +107,17 @@ class TestAdditionalCasesAndValidation:
         assert res.rule_type == "quotient"
         assert res.undefined_points == []
         assert "diskriminan" in res.domain_explanation.lower()
+
+    def test_polynomial_and_quotient_allow_degree_above_two(self):
+        polynomial = solve_first_derivative("x^6 - 4x^4 + 2")
+        assert sp.simplify(polynomial.derivative_expr - (6 * X**5 - 16 * X**3)) == 0
+
+        quotient = solve_first_derivative("(x^3 + 1)/(x^2 - 1)")
+        assert quotient.rule_type == "quotient"
+        assert sp.simplify(
+            quotient.derivative_expr
+            - ((3 * X**2 * (X**2 - 1) - 2 * X * (X**3 + 1)) / (X**2 - 1) ** 2)
+        ) == 0
 
     def test_quotient_rule_reducible_keeps_domain_hole(self):
         res = solve_first_derivative("(x^2 - 4)/(x - 2)")
@@ -128,9 +144,6 @@ class TestAdditionalCasesAndValidation:
         "bad_input",
         [
             "",
-            "x^3 + 2x",
-            "(x^3 + 1)(x - 2)",
-            "(x + 1)/(x^3 - 1)",
             "(x + 1)(x + 2)(x + 3)",
             "(x + 1)/(x - 2) + 3",
             "(x + 1)/0",
@@ -150,8 +163,6 @@ class TestAdditionalCasesAndValidation:
     @pytest.mark.parametrize(
         "left,right,a",
         [
-            ("x^3", "x", "1"),
-            ("x", "x^3", "1"),
             ("sin(x)", "x", "0"),
             ("1/(x-1)", "x", "0"),
             ("x^2", "2x - 1", "x"),
@@ -254,6 +265,10 @@ class TestRootInputs:
         res4 = solve_first_derivative("x^(1/2)")
         assert sp.simplify(res4.derivative_expr - 1 / (2 * sp.sqrt(X))) == 0
 
+    def test_menu_a_root_radicand_degree_above_two(self):
+        res = solve_first_derivative("sqrt(x^3 + 1)")
+        assert sp.simplify(res.derivative_expr - (3 * X**2 / (2 * sp.sqrt(X**3 + 1)))) == 0
+
     def test_menu_a_constant_root_in_polynomial(self):
         res = solve_first_derivative("sqrt(2)x^2 - √3x + 1")
         assert res.rule_type == "polynomial"
@@ -294,7 +309,6 @@ class TestRootInputs:
     @pytest.mark.parametrize(
         "bad_root",
         [
-            "sqrt(x^3 + 1)",
             "sqrt",
             "x√",
             "x^(-1/2)",

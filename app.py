@@ -266,7 +266,7 @@ def _render_sidebar() -> None:
         st.divider()
         st.markdown(
             """
-            **Bentuk Menu A** (derajat maks. 2):
+            **Bentuk Menu A**:
             1. Polinomial tunggal: `4x^2 + 3x - 2`
             2. Hasil kali dua polinomial: `(2x + 1)(x - 3)`
             3. Hasil bagi dua polinomial: `(x + 1)/(x - 2)`
@@ -362,7 +362,7 @@ def _render_menu_a() -> None:
     """Merender antarmuka Menu A untuk menghitung turunan pertama beserta langkah dan grafiknya."""
     st.subheader("Kalkulator Turunan Pertama f'(x)")
     st.caption(
-        "Menerima polinomial tunggal, bentuk akar (sqrt/√), hasil kali dua komponen, atau hasil bagi dua komponen (derajat maks. 2)."
+        "Menerima polinomial tunggal, bentuk akar (sqrt/√), hasil kali dua komponen, atau hasil bagi dua komponen."
     )
 
     _render_preset_popover(MENU_A_PRESETS, "preset_a")
@@ -424,7 +424,7 @@ def _render_menu_b() -> None:
     """Merender antarmuka Menu B untuk menguji kontinuitas dan diferensiabilitas fungsi potongan."""
     st.subheader("Pemeriksa Diferensiabilitas Fungsi Potongan")
     st.caption(
-        "Cabang kiri (x < a) dan cabang kanan (x ≥ a) berupa polinomial (maks. derajat 2) atau bentuk akar."
+        "Cabang kiri (x < a) dan cabang kanan (x ≥ a) berupa polinomial atau bentuk akar."
     )
 
     _render_preset_popover(MENU_B_PRESETS, "preset_b")

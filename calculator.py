@@ -271,7 +271,7 @@ def _safe_parse_expr(raw_text: str, allow_x: bool = True) -> sp.Expr:
 
 
 def _validate_algebraic_powers(expr: sp.Expr, has_slash: bool) -> None:
-    """Memvalidasi pangkat: izinkan bilangan bulat 0..2 serta akar/pangkat pecahan positif <= 2."""
+    """Memvalidasi pangkat aljabar: izinkan pangkat rasional tanpa batas derajat."""
     for node in sp.preorder_traversal(expr):
         if not isinstance(node, sp.Pow):
             continue
@@ -287,7 +287,7 @@ def _validate_algebraic_powers(expr: sp.Expr, has_slash: bool) -> None:
 
         if not exp_val.is_Rational:
             raise ValidationError(
-                "Pangkat harus berupa bilangan bulat non-negatif (0, 1, 2) atau pangkat akar rasional (misal 1/2)."
+                "Pangkat harus berupa bilangan rasional, misalnya 3, 0, atau 1/2."
             )
 
         # Pembagian ditulis sebagai pangkat -1 oleh SymPy; izinkan hanya bentuk hasil bagi.
@@ -298,13 +298,9 @@ def _validate_algebraic_powers(expr: sp.Expr, has_slash: bool) -> None:
                 "Pangkat negatif tidak didukung langsung. Gunakan bentuk hasil bagi u(x)/v(x) jika ingin pembagian."
             )
 
-        if base.has(X) and exp_val > 2:
-            raise ValidationError(
-                f"Pangkat x^({exp_val}) melebihi batas maksimal derajat 2."
-            )
 
 
-def _check_polynomial(expr: sp.Expr, max_degree: int = 2) -> tuple[bool, int]:
+def _check_polynomial(expr: sp.Expr, max_degree: int | None = None) -> tuple[bool, int]:
     """Mengembalikan (apakah_polinomial_valid, derajat)."""
     try:
         expanded = sp.expand(expr)
@@ -322,7 +318,7 @@ def _check_polynomial(expr: sp.Expr, max_degree: int = 2) -> tuple[bool, int]:
         return False, -1
 
     deg = int(poly.total_degree())
-    return deg <= max_degree, deg
+    return max_degree is None or deg <= max_degree, deg
 
 
 def _has_variable_root(expr: sp.Expr) -> bool:
@@ -339,18 +335,17 @@ def _has_variable_root(expr: sp.Expr) -> bool:
 def _validate_algebraic_component(
     expr: sp.Expr,
     non_alg_msg: str,
-    max_degree: int = 2,
+    max_degree: int | None = None,
 ) -> tuple[sp.Expr, bool, int]:
     """
-    Memvalidasi komponen aljabar: boleh polinomial derajat <= max_degree
-    atau kombinasi polinomial/akar (dengan radikan polinomial derajat <= max_degree).
+    Memvalidasi komponen aljabar: boleh polinomial atau kombinasi polinomial/akar.
     Mengembalikan (ekspresi, apakah_mengandung_akar_x, derajat_atau_-1).
     """
     is_poly, deg = _check_polynomial(expr, max_degree=max_degree)
     if is_poly:
         return sp.expand(expr), False, deg
 
-    if deg > max_degree:
+    if max_degree is not None and deg > max_degree:
         raise ValidationError(
             f"Polinomial berderajat {deg}, melebihi batas maksimal derajat {max_degree}."
         )
@@ -372,7 +367,7 @@ def _validate_algebraic_component(
                     )
                 inner_ok, inner_deg = _check_polynomial(base, max_degree=max_degree)
                 if not inner_ok:
-                    if inner_deg > max_degree:
+                    if max_degree is not None and inner_deg > max_degree:
                         raise ValidationError(
                             f"Polinomial di dalam akar berderajat {inner_deg}, melebihi batas maksimal derajat {max_degree}."
                         )
@@ -403,16 +398,9 @@ def _is_negative_coeff(coeff: sp.Expr) -> bool:
 def _format_power_rule_steps(
     expr: sp.Expr, label: str = "f"
 ) -> tuple[sp.Expr, list[tuple[str, str]]]:
-    """Menyusun langkah-langkah aturan pangkat dalam notasi LaTeX untuk polinomial derajat <= 2."""
+    """Menyusun langkah-langkah aturan pangkat untuk polinomial tanpa batas derajat."""
     expanded = sp.expand(expr)
     deriv = sp.diff(expanded, X)
-
-    # Ambil koefisien tiap pangkat agar langkah aturan pangkat dapat ditampilkan per suku.
-    poly = sp.Poly(expanded, X) if expanded.has(X) else None
-    a = poly.nth(2) if poly is not None else sp.Integer(0)
-    b = poly.nth(1) if poly is not None else sp.Integer(0)
-    c = poly.nth(0) if poly is not None else expanded
-
     steps: list[tuple[str, str]] = []
     if sp.latex(expr) != sp.latex(expanded):
         steps.append(
@@ -421,40 +409,14 @@ def _format_power_rule_steps(
 
     term_deriv_parts: list[str] = []
     power_applied_parts: list[str] = []
-
-    def _signed_term(coeff: sp.Expr, inner_tex: str, is_first: bool) -> str:
-        neg = _is_negative_coeff(coeff)
-        if is_first:
-            return f"-{inner_tex}" if neg else inner_tex
-        return f"- {inner_tex}" if neg else f"+ {inner_tex}"
-
-    if a != 0:
-        abs_a = sp.simplify(sp.Abs(a))
-        term_tex = r"x^2" if abs_a == 1 else rf"{_wrap_paren_latex(abs_a)}x^2"
-        term_deriv_parts.append(
-            _signed_term(a, rf"\frac{{d}}{{dx}}\left[{term_tex}\right]", is_first=True)
-        )
-        applied = r"2x^{2-1}" if abs_a == 1 else rf"{_wrap_paren_latex(abs_a)} \cdot 2x^{{2-1}}"
-        power_applied_parts.append(_signed_term(a, applied, is_first=True))
-
-    if b != 0:
-        is_first = len(term_deriv_parts) == 0
-        abs_b = sp.simplify(sp.Abs(b))
-        term_tex = "x" if abs_b == 1 else rf"{_wrap_paren_latex(abs_b)}x"
-        term_deriv_parts.append(
-            _signed_term(b, rf"\frac{{d}}{{dx}}\left[{term_tex}\right]", is_first=is_first)
-        )
-        applied = r"1 \cdot x^{1-1}" if abs_b == 1 else rf"{_wrap_paren_latex(abs_b)} \cdot 1x^{{1-1}}"
-        power_applied_parts.append(_signed_term(b, applied, is_first=is_first))
-
-    if c != 0 or not term_deriv_parts:
-        is_first = not term_deriv_parts
-        sign_ref = c if c != 0 else sp.Integer(1)
-        abs_c = sp.simplify(sp.Abs(c))
-        term_deriv_parts.append(
-            _signed_term(sign_ref, rf"\frac{{d}}{{dx}}\left[{sp.latex(abs_c)}\right]", is_first=is_first)
-        )
-        power_applied_parts.append(_signed_term(sign_ref, "0", is_first=is_first))
+    for idx, term in enumerate(sp.Add.make_args(expanded)):
+        term_deriv = sp.diff(term, X)
+        if term_deriv_parts:
+            separator = "" if sp.latex(term).startswith("-") else "+"
+            term_deriv_parts.append(separator)
+            power_applied_parts.append(separator)
+        term_deriv_parts.append(rf"\frac{{d}}{{dx}}\left[{sp.latex(term)}\right]")
+        power_applied_parts.append(sp.latex(term_deriv))
 
     steps.append(
         ("Diferensiasi per suku", rf"{label}'(x) = {' '.join(term_deriv_parts)}")
@@ -555,7 +517,7 @@ def _solve_polynomial_or_root_form(raw_expr: str, expr: sp.Expr) -> DerivativeRe
         expr,
         non_alg_msg=(
             "Bentuk fungsi tidak dikenali. Gunakan polinomial tunggal, bentuk akar, "
-            "hasil kali dua komponen, atau hasil bagi dua komponen (derajat maks. 2)."
+            "hasil kali dua komponen, atau hasil bagi dua komponen."
         ),
     )
 
@@ -602,7 +564,7 @@ def _solve_product_form(
     for factor in num_factors:
         validated_f, has_root, deg = _validate_algebraic_component(
             factor,
-            non_alg_msg="Setiap faktor pada bentuk hasil kali harus berupa polinomial atau akar berderajat maksimal 2.",
+            non_alg_msg="Setiap faktor pada bentuk hasil kali harus berupa polinomial atau bentuk akar aljabar.",
         )
         if not validated_f.has(X) and deg == 0:
             const_prod *= validated_f
@@ -741,7 +703,7 @@ def _solve_quotient_form(
     u_raw = const_num * (num_vars[0] if num_vars else sp.Integer(1))
     v_raw = den_factors[0]
 
-    msg_quotient = "Pada bentuk hasil bagi, pembilang dan penyebut harus berupa polinomial atau akar berderajat maksimal 2."
+    msg_quotient = "Pada bentuk hasil bagi, pembilang dan penyebut harus berupa polinomial atau bentuk akar aljabar."
     u_expr, u_has_root, _ = _validate_algebraic_component(u_raw, non_alg_msg=msg_quotient)
     v_expr, v_has_root, v_deg = _validate_algebraic_component(v_raw, non_alg_msg=msg_quotient)
     any_root = u_has_root or v_has_root
@@ -868,7 +830,7 @@ def _parse_algebraic_branch(raw: str, branch_name: str) -> sp.Expr:
     expr = _safe_parse_expr(preprocessed, allow_x=True)
     cleaned, _, _ = _validate_algebraic_component(
         expr,
-        non_alg_msg=f"{branch_name} harus berupa polinomial (maks. derajat 2) atau bentuk akar aljabar.",
+        non_alg_msg=f"{branch_name} harus berupa polinomial atau bentuk akar aljabar.",
     )
     return cleaned
 

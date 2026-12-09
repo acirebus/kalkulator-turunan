@@ -1,4 +1,4 @@
-"""Modul pembacaan soal matematika dari gambar (offline RapidOCR atau opsional Gemini Vision)."""
+"""Modul pembacaan soal matematika dari gambar (offline RapidOCR atau Gemini Vision dengan token yang disediakan Developer)."""
 
 from __future__ import annotations
 
